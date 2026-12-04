@@ -28,6 +28,7 @@
 ```
 bungaku-no-tsudoi-app/
 ├── manage.py
+├── DEPLOY.md               … PythonAnywhereへの公開手順
 ├── requirements.txt        … Django 4.2（Macの古いPythonでも入る版）
 ├── config/                 … プロジェクト設定（settings は ja / Asia/Tokyo）
 ├── works/                  … 作品アプリ
@@ -126,6 +127,11 @@ bungaku-no-tsudoi-app/
 - **更新時の注意**：この機能では新しいモデル（テーブル）が増えたため、コードを
   更新したら必ず `python manage.py migrate` を実行してください
   （初回起動時だけでなく、既存のデータベースを使い続ける場合も必要です）。
+
+## ネットに公開する（デプロイ）
+
+ネット上に公開して、誰でもブラウザから開けるようにしたい場合は、
+PythonAnywhere（無料プラン）へのデプロイ手順をまとめた **[DEPLOY.md](DEPLOY.md)** を見てください。
 
 ## 起動手順
 

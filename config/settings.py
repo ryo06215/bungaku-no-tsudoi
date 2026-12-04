@@ -12,11 +12,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # 作品データ（CSVと本文テキスト）の置き場所
 DATA_DIR = BASE_DIR / 'data'
 
+# 注意：SECRET_KEY と DEBUG は試作品段階の設定のままにしています。
+# 本番運用するときは、SECRET_KEY を推測できない値に変え、DEBUG = False にしてください。
 SECRET_KEY = 'django-insecure-bungaku-no-tsudoi-dev-only-key'
 
 DEBUG = True
 
-ALLOWED_HOSTS = []
+# ローカル（自分のパソコン）と PythonAnywhere のドメインで動くようにしています。
+# '.pythonanywhere.com' は「○○.pythonanywhere.com」の全部を許可する書き方です。
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '.pythonanywhere.com']
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -73,6 +77,10 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = 'static/'
+
+# collectstatic で集めた静的ファイル（管理画面のCSSなど）の置き場所。
+# PythonAnywhere などサーバーに公開するときに必要です。
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
