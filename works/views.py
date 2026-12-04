@@ -1,0 +1,175 @@
+import csv
+from urllib.parse import quote
+
+from django.conf import settings
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .forms import ImpressionForm
+from .models import Impression, RoomPresence
+
+WORKS_CSV = settings.DATA_DIR / 'works.csv'
+TEXTS_DIR = settings.DATA_DIR / 'texts'
+
+# 通話ルーム（Jitsi Meet）。ルーム名は「接頭辞＋作品slug」で作品ごとに決定的に作る。
+# 接続先は Freifunk München が運営する公開Jitsi（meet.ffmuc.net）。
+# meet.jit.si は最初の入室者にモデレーターとしてのログインが求められるため、
+# アカウント不要で会議を始められるこちらを使っている。
+JITSI_BASE_URL = 'https://meet.ffmuc.net/'
+JITSI_ROOM_PREFIX = 'bungaku-tsudoi-'
+# 入室時はビデオOFF・マイクONで始める（顔出しなしで声だけで参加できるように）。
+# あわせて表示言語を日本語にする（config.defaultLanguage）。
+# Jitsiのフラグメント指定では文字列の値はJSON文字列として渡す必要があるため、
+# ダブルクォートごとURLエンコードして付ける。
+JITSI_CONFIG_FRAGMENT = (
+    '#config.startWithVideoMuted=true'
+    '&config.startWithAudioMuted=false'
+    '&config.defaultLanguage=%22ja%22'
+)
+
+
+def jitsi_room_url(slug, title=None):
+    """作品slugから通話ルームのURLを作る。
+
+    ルーム名（URL部分）は推測されにくさとURLの都合でローマ字のままにし、
+    会議の表示タイトル（config.subject）で「『作品名』の通話ルーム」という
+    日本語タイトルを出す。日本語はURLエンコードしてフラグメントに入れる。
+    """
+    url = f'{JITSI_BASE_URL}{JITSI_ROOM_PREFIX}{slug}{JITSI_CONFIG_FRAGMENT}'
+    if title:
+        subject = quote(f'"『{title}』の通話ルーム"', safe='')
+        url += f'&config.subject={subject}'
+    return url
+
+
+def load_works():
+    """data/works.csv から作品一覧を読み込む（授業の書籍アプリと同じ流れ）。"""
+    with open(WORKS_CSV, encoding='utf-8') as f:
+        return list(csv.DictReader(f))
+
+
+def get_work_or_404(slug):
+    work = next((w for w in load_works() if w['slug'] == slug), None)
+    if work is None:
+        raise Http404('作品が見つかりません')
+    return work
+
+
+def index(request):
+    """作品一覧ページ。"""
+    works = load_works()
+    return render(request, 'works/index.html', {'works': works})
+
+
+def detail(request, slug):
+    """作品本文を読むページ。本文は data/texts/ のテキストファイルから読む。
+    通話ルーム（Jitsi Meet）への入室案内と、その作品への感想一覧・
+    ログイン中の人向けの投稿フォームを出す。"""
+    work = get_work_or_404(slug)
+
+    if request.method == 'POST':
+        if not request.user.is_authenticated:
+            return redirect('login')
+        form = ImpressionForm(request.POST)
+        if form.is_valid():
+            impression = form.save(commit=False)
+            impression.work_slug = slug
+            impression.author = request.user
+            impression.save()
+            return redirect('detail', slug=slug)
+    else:
+        form = ImpressionForm()
+
+    text_path = TEXTS_DIR / work['file']
+    body = text_path.read_text(encoding='utf-8') if text_path.exists() else None
+
+    impressions = Impression.objects.filter(work_slug=slug)
+    return render(request, 'works/detail.html', {
+        'work': work,
+        'body': body,
+        'impressions': impressions,
+        'form': form,
+        'jitsi_room_url': jitsi_room_url(slug, work['title']),
+    })
+
+
+@login_required
+def room(request, slug):
+    """通話ルームページ。その作品について「今通話に参加している人」の
+    感想を集めて表示し、そこからJitsiの通話ルームへ入れるようにするページ。
+
+    通話は外部のJitsi側で動くため、今ルームに誰がいるかはこのアプリからは
+    取得できない。その代わり「参加ボタン方式」で参加中を記録する：
+    - 「通話に参加する」ボタン（POST）で自分の参加記録を作る／更新する
+    - 「退出する」ボタン（POST）で自分の参加記録を消す
+    - 参加から2時間（ROOM_PRESENCE_TTL）たつと自動で参加中扱いをやめる
+    感想は初期表示で「参加中の人の感想だけ」に絞り、感想が多いときでも
+    その場にいる人の話から会話を始めやすくする。「全員の感想を見る」
+    （?show=all）で従来どおり全部も見られる。
+    ログイン必須（未ログインならログイン画面へ誘導される）。
+    """
+    work = get_work_or_404(slug)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'join':
+            # 参加記録を作る。すでにある場合は参加日時を今に更新する。
+            RoomPresence.objects.update_or_create(
+                user=request.user, work_slug=slug,
+                defaults={'joined_at': timezone.now()},
+            )
+        elif action == 'leave':
+            RoomPresence.objects.filter(
+                user=request.user, work_slug=slug
+            ).delete()
+        return redirect('room', slug=slug)
+
+    active_presences = list(RoomPresence.active_for(slug))
+    participant_ids = [p.user_id for p in active_presences]
+    is_participating = request.user.id in participant_ids
+
+    show_all = request.GET.get('show') == 'all'
+    impressions = Impression.objects.filter(work_slug=slug)
+    if not show_all:
+        impressions = impressions.filter(author_id__in=participant_ids)
+
+    return render(request, 'works/room.html', {
+        'work': work,
+        'impressions': impressions,
+        'jitsi_room_url': jitsi_room_url(slug, work['title']),
+        'participants': [p.user for p in active_presences],
+        'participant_count': len(active_presences),
+        'is_participating': is_participating,
+        'show_all': show_all,
+        'total_impressions': Impression.objects.filter(work_slug=slug).count(),
+    })
+
+
+def signup(request):
+    """ユーザー登録（サインアップ）。登録が終わったらそのままログインする。"""
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect('index')
+    else:
+        form = UserCreationForm()
+    return render(request, 'registration/signup.html', {'form': form})
+
+
+@login_required
+@require_POST
+def delete_impression(request, pk):
+    """自分の感想だけ削除できる。他人の感想は削除できない。"""
+    impression = get_object_or_404(Impression, pk=pk)
+    if impression.author != request.user:
+        raise Http404('感想が見つかりません')
+    slug = impression.work_slug
+    impression.delete()
+    return redirect('detail', slug=slug)

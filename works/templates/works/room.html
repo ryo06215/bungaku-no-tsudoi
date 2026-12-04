@@ -1,0 +1,107 @@
+{% extends 'works/base.html' %}
+
+{% block title %}『{{ work.title }}』の通話ルーム | 文学の集い{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'detail' work.slug %}">&larr; 『{{ work.title }}』の本文へ戻る</a></p>
+<h1 class="h4">『{{ work.title }}』の通話ルーム</h1>
+<p class="text-muted">{{ work.author }}</p>
+
+<div class="alert alert-light border">
+  最初は話しかけにくいもの。このページでは、まず「通話に参加する」を押してください。<br>
+  感想は「今参加している人」のものだけが表示されるので、その場にいる人の話から会話を始められます。
+</div>
+
+<h2 class="h6 mt-4">参加中の人（{{ participant_count }}人）</h2>
+{% if participants %}
+<p>
+  {% for participant in participants %}
+  <span class="badge bg-dark me-1">{{ participant.username }}{% if participant == user %}（あなた）{% endif %}</span>
+  {% endfor %}
+</p>
+{% else %}
+<p class="text-muted">今は参加中の人はいません。あなたが最初の参加者になれます。</p>
+{% endif %}
+
+{% if is_participating %}
+<div class="alert alert-success">
+  あなたは参加中です。下のボタンから通話ルームへどうぞ。
+</div>
+<p class="mt-3">
+  <a href="{{ jitsi_room_url }}" target="_blank" rel="noopener" class="btn btn-dark btn-lg">通話ルームに入る</a>
+  <span class="text-muted small ms-2">新しいタブで通話ルーム（Jitsi Meet）が開きます。顔出しなし・声だけでOKです。</span>
+</p>
+<form method="post" class="mt-2">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="leave">
+  <button type="submit" class="btn btn-outline-danger">退出する</button>
+  <span class="text-muted small ms-2">退出すると、あなたの感想は「参加中の人の感想」から外れます。押し忘れても、参加から2時間で自動的に参加中ではなくなります。</span>
+</form>
+{% else %}
+<form method="post" class="mt-3">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="join">
+  <button type="submit" class="btn btn-dark btn-lg">通話に参加する</button>
+  <span class="text-muted small ms-2">押すと、あなたが「参加中」として表示され、あなたの感想がこのページに出るようになります。</span>
+</form>
+<p class="text-muted small mt-2">
+  参加すると感想を話題に話せます。参加したあとに、このページから通話ルーム（Jitsi）へ入れます。
+</p>
+{% endif %}
+
+<p class="text-muted small">
+  通話しながらこのページのタブを開いておくと、参加中の人の感想を見返せます。
+  気になる感想があったら、その話から切り出してみてください。
+</p>
+
+<hr>
+{% if show_all %}
+<h2 class="h5 mt-4">この作品の感想（全員・{{ impressions|length }}件）</h2>
+<p class="text-muted small">
+  参加していない人の感想も含め、全部を表示しています。
+  <a href="{% url 'room' work.slug %}">参加中の人の感想だけ見る</a>
+</p>
+{% else %}
+<h2 class="h5 mt-4">参加中の人の感想（{{ impressions|length }}件）</h2>
+<p class="text-muted small">
+  今この作品の通話に参加している人が書いた感想だけを表示しています。
+  {% if total_impressions %}
+  <a href="{% url 'room' work.slug %}?show=all">全員の感想を見る（{{ total_impressions }}件）</a>
+  {% endif %}
+</p>
+{% endif %}
+
+{% if impressions %}
+  {% for impression in impressions %}
+  <div class="card mb-2">
+    <div class="card-body">
+      <p class="card-text">{{ impression.body|linebreaksbr }}</p>
+      <p class="card-text text-muted small mb-0">
+        {{ impression.author.username }} ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}
+        {% if impression.author == user %}
+        <span class="badge bg-secondary ms-2">あなたの感想</span>
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  {% endfor %}
+{% elif show_all %}
+  <div class="alert alert-secondary">
+    まだ感想がありません。最初の感想を書くと、通話で話すきっかけになります。<br>
+    <a href="{% url 'detail' work.slug %}">本文ページで感想を書く</a>
+  </div>
+{% elif participant_count == 0 %}
+  <div class="alert alert-secondary">
+    今は参加中の人がいないため、表示できる感想がありません。<br>
+    「通話に参加する」を押すと、あなたの感想がここに表示され、感想を話題に話せるようになります。
+  </div>
+{% else %}
+  <div class="alert alert-secondary">
+    参加中の人の感想はまだありません。感想を書くと、通話で話すきっかけになります。<br>
+    <a href="{% url 'detail' work.slug %}">本文ページで感想を書く</a>
+  </div>
+{% endif %}
+
+<hr>
+<p><a href="{% url 'detail' work.slug %}">&larr; 『{{ work.title }}』の本文へ戻る</a></p>
+{% endblock %}
