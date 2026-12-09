@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import ImpressionForm
-from .models import Fusen, Impression, RoomPresence
+from .models import Bookmark, Fusen, Impression, RoomPresence
 
 WORKS_CSV = settings.DATA_DIR / 'works.csv'
 TEXTS_DIR = settings.DATA_DIR / 'texts'
@@ -122,6 +122,7 @@ def detail(request, slug):
 
     # 付箋（ログイン中のユーザー本人のものだけ）。一覧には段落の冒頭も出す。
     fusens = []
+    bookmark = None
     if request.user.is_authenticated and body:
         paragraphs = split_paragraphs(body)
         fusens = list(Fusen.objects.filter(user=request.user, work_slug=slug))
@@ -130,6 +131,13 @@ def detail(request, slug):
                 fusen.excerpt = paragraphs[fusen.line_index][:60]
             else:
                 fusen.excerpt = ''
+        # しおり（自分のものが1つだけ）。冒頭も添えて「続きから読む」の目印にする。
+        bookmark = Bookmark.objects.filter(user=request.user, work_slug=slug).first()
+        if bookmark is not None:
+            if 0 <= bookmark.line_index < len(paragraphs):
+                bookmark.excerpt = paragraphs[bookmark.line_index][:60]
+            else:
+                bookmark.excerpt = ''
 
     return render(request, 'works/detail.html', {
         'work': work,
@@ -138,6 +146,7 @@ def detail(request, slug):
         'impressions': impressions,
         'form': form,
         'fusens': fusens,
+        'bookmark': bookmark,
         'jitsi_room_url': jitsi_room_url(slug, work['title']),
     })
 
@@ -171,6 +180,39 @@ def add_fusen(request, slug):
     )
     url = reverse('detail', kwargs={'slug': slug})
     return HttpResponseRedirect(url + '#fusen')
+
+
+@login_required
+@require_POST
+def set_bookmark(request, slug):
+    """「ここまで読んだ」のしおりを挟む。作品ごとに1つだけで、
+    挟み直すと新しい位置に移る。"""
+    work = get_work_or_404(slug)
+    text_path = TEXTS_DIR / work['file']
+    body = text_path.read_text(encoding='utf-8') if text_path.exists() else ''
+    paragraphs = split_paragraphs(body)
+    try:
+        line_index = int(request.POST.get('line_index', ''))
+    except ValueError:
+        raise Http404('段落が見つかりません')
+    if not 0 <= line_index < len(paragraphs):
+        raise Http404('段落が見つかりません')
+    Bookmark.objects.update_or_create(
+        user=request.user, work_slug=slug,
+        defaults={'line_index': line_index},
+    )
+    url = reverse('detail', kwargs={'slug': slug})
+    return HttpResponseRedirect(url + '#bookmark')
+
+
+@login_required
+@require_POST
+def delete_bookmark(request, slug):
+    """自分のしおりを外す。"""
+    bookmark = get_object_or_404(Bookmark, user=request.user, work_slug=slug)
+    bookmark.delete()
+    url = reverse('detail', kwargs={'slug': slug})
+    return HttpResponseRedirect(url)
 
 
 @login_required

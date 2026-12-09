@@ -1,8 +1,30 @@
 {% extends 'works/base.html' %}
+{% load static %}
 
 {% block title %}作品一覧 | 文学の集い{% endblock %}
 
 {% block content %}
+<div class="hero mb-4">
+  <img src="{% static 'works/images/main-visual.webp' %}" alt="夜行列車の窓いっぱいの銀河と、窓際で本を読む人" class="hero-img">
+  <div class="hero-shade"></div>
+  <div class="hero-lines" aria-hidden="true">
+    <span class="hl1" style="left:6%; top:16%; --o:.85; --d:11s;">メロスは激怒した。</span>
+    <span class="hl2" style="left:16%; top:36%; --o:.6; --d:13s;">吾輩は猫である。名前はまだ無い。</span>
+    <span class="hl3" style="left:27%; top:8%; --o:.55; --d:15s;">私はその人を常に先生と呼んでいた。</span>
+    <span class="hl4" style="left:36%; top:28%; --o:.7; --d:12s;">隴西の李徴は博学才穎</span>
+    <span class="hl5" style="left:46%; top:12%; --o:.8; --d:10s;">恥の多い生涯を送って来ました。</span>
+    <span class="hl6" style="left:55%; top:34%; --o:.55; --d:14s;">ある日の暮方の事である。</span>
+    <span class="hl7" style="left:63%; top:14%; --o:.75; --d:12s;">雨ニモマケズ 風ニモマケズ</span>
+    <span class="hl8" style="left:71%; top:42%; --o:.5; --d:16s;">ある日の事でございます。</span>
+    <span class="hl9" style="left:79%; top:6%; --o:.6; --d:13s;">カムパネルラ、また僕たち二人きりになったねえ</span>
+    <span class="hl10" style="left:33%; top:56%; --o:.5; --d:15s;">親譲りの無鉄砲で小供の時から損ばかりしている。</span>
+  </div>
+  <div class="hero-catch">
+    <p class="hero-catch-main">読むだけじゃない。<br>語り合う文学。</p>
+    <p class="hero-catch-sub">青空文庫の名作10作品を、読んで、聴いて、語り合う場所。</p>
+  </div>
+</div>
+
 <h1 class="h4 mb-3">作品一覧（全{{ works|length }}作品）</h1>
 <p class="text-muted">まずはこの10作品から。通話で語り合う相手が分散しないよう、作品数はあえて絞っています。</p>
 

@@ -10,4 +10,6 @@ urlpatterns = [
     path('impressions/<int:pk>/delete/', views.delete_impression, name='delete_impression'),
     path('works/<slug:slug>/fusen/', views.add_fusen, name='add_fusen'),
     path('fusen/<int:pk>/delete/', views.delete_fusen, name='delete_fusen'),
+    path('works/<slug:slug>/bookmark/', views.set_bookmark, name='set_bookmark'),
+    path('works/<slug:slug>/bookmark/delete/', views.delete_bookmark, name='delete_bookmark'),
 ]

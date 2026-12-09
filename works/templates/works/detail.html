@@ -34,6 +34,11 @@
   <button type="button" id="vertical-toggle" class="btn btn-outline-dark btn-sm">📖 縦書きで読む</button>
   {% if user.is_authenticated %}
   <button type="button" id="fusen-toggle" class="btn btn-outline-dark btn-sm">🏷 付箋モード</button>
+  <form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form" class="d-inline">
+    {% csrf_token %}
+    <input type="hidden" name="line_index" id="bookmark-line-index">
+    <button type="submit" class="btn btn-outline-dark btn-sm" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button>
+  </form>
   {% endif %}
 </div>
 <div id="vertical-pager" class="d-none justify-content-between align-items-center mb-2">
@@ -41,12 +46,48 @@
   <span id="page-info" class="small text-muted"></span>
   <button type="button" id="page-prev" class="btn btn-outline-dark btn-sm">前のページ ▶</button>
 </div>
+{% if bookmark %}
+<div id="bookmark" class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 mb-2">
+  <span class="small mb-0">🔖 しおり：{{ bookmark.updated_at|date:"n月j日 H:i" }} に「{{ bookmark.excerpt }}…」まで読みました</span>
+  <span class="d-flex gap-2">
+    <button type="button" id="bookmark-jump" class="btn btn-dark btn-sm">続きから読む</button>
+    <form method="post" action="{% url 'delete_bookmark' work.slug %}" class="d-inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-secondary btn-sm">しおりを外す</button>
+    </form>
+  </span>
+</div>
+<script>window.__bookmarkIdx = {{ bookmark.line_index }};</script>
+{% endif %}
 {% if user.is_authenticated %}
 <p id="fusen-help" class="text-muted small d-none text-end mb-2">付箋モード中：気になった段落をクリックすると、そこに付箋を付けられます。</p>
 {% endif %}
 <div class="reading no-ruby" id="reading-body">
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
+<script>
+  /* 保存済みの表示設定（ルビ・縦書き）を、メインの処理より先に反映する。
+     メイン処理（本文の分割など）が終わってから反映すると、開いた直後に
+     横書き→縦書きへ切り替わるチラつきが出るため、ここで先に当てる。 */
+  (function () {
+    var bodyEl = document.getElementById('reading-body');
+    if (!bodyEl) return;
+    try {
+      if (localStorage.getItem('bungaku-ruby') === '1') {
+        bodyEl.classList.remove('no-ruby');
+        var rb = document.getElementById('ruby-toggle');
+        if (rb) rb.textContent = 'ルビを消す';
+      }
+      if (localStorage.getItem('bungaku-vertical')) {
+        bodyEl.classList.add('vertical');
+        var vb = document.getElementById('vertical-toggle');
+        if (vb) vb.textContent = '📖 横書きに戻す';
+        var pg = document.getElementById('vertical-pager');
+        if (pg) { pg.classList.remove('d-none'); pg.classList.add('d-flex'); }
+      }
+    } catch (e) {}
+  })();
+</script>
 {% if user.is_authenticated %}
 <div id="fusen-editor" class="card shadow d-none" style="position:fixed; left:50%; transform:translateX(-50%); bottom:1rem; z-index:1050; width:min(92vw, 34rem);">
   <div class="card-body">
@@ -117,17 +158,31 @@
   var pager = document.getElementById('vertical-pager');
   var pageInfo = document.getElementById('page-info');
   function isVertical() { return bodyEl.classList.contains('vertical'); }
+  /* 1ページの送り幅は「行の間隔（縦書きでは1行分の幅）」の倍数にそろえる。
+     画面幅ちょうどで送ると、ページの境目に来た行が前後のどちらの画面にも
+     入りきらず、1行飛んだように見えるため。 */
+  function pageStep() {
+    var lh = parseFloat(window.getComputedStyle(bodyEl).lineHeight);
+    var w = bodyEl.clientWidth;
+    if (!w) return 0;
+    if (!lh || isNaN(lh)) return w;
+    return Math.max(1, Math.floor(w / lh)) * lh;
+  }
   function pageTotal() {
-    if (!bodyEl.clientWidth) return 1;
-    return Math.max(1, Math.round(bodyEl.scrollWidth / bodyEl.clientWidth));
+    var step = pageStep();
+    if (!step) return 1;
+    var max = bodyEl.scrollWidth - bodyEl.clientWidth;
+    if (max <= 0) return 1;
+    return Math.ceil(max / step) + 1;
   }
   function pageCurrent() {
+    var step = pageStep();
     var max = bodyEl.scrollWidth - bodyEl.clientWidth;
-    if (max <= 0 || !bodyEl.clientWidth) return 1;
+    if (!step || max <= 0) return 1;
     var sl = bodyEl.scrollLeft;
     var fromStart = sl < 0 ? -sl : (max - sl);
     if (sl === 0) fromStart = 0;
-    return Math.min(pageTotal(), Math.round(fromStart / bodyEl.clientWidth) + 1);
+    return Math.min(pageTotal(), Math.round(fromStart / step) + 1);
   }
   function updatePager() {
     if (!isVertical()) return;
@@ -135,10 +190,9 @@
   }
   function goPage(dir) {
     /* dir=+1 次のページ（左へ）, -1 前のページ（右へ） */
-    var sl = bodyEl.scrollLeft;
-    var w = bodyEl.clientWidth;
-    if (sl < 0 || sl === 0) { bodyEl.scrollBy({ left: -dir * w, behavior: 'smooth' }); }
-    else { bodyEl.scrollBy({ left: -dir * w, behavior: 'smooth' }); }
+    var step = pageStep();
+    if (!step) return;
+    bodyEl.scrollBy({ left: -dir * step, behavior: 'smooth' });
   }
   function applyVertical(on) {
     bodyEl.classList.toggle('vertical', on);
@@ -333,7 +387,7 @@
       <p class="text-muted small">まだ付箋はありません。「🏷 付箋モード」をONにして、気になった段落をクリックすると付けられます。付けた付箋はここに並びます。</p>
     {% endif %}
   {% else %}
-    <p class="text-muted small"><a href="{% url 'login' %}">ログイン</a>すると、気になった段落に付箋（しおり＋メモ）を付けられます。</p>
+    <p class="text-muted small"><a href="{% url 'login' %}">ログイン</a>すると、気になった段落に付箋（メモ）を付けたり、「ここまで読んだ」のしおりを挟んだりできます。</p>
   {% endif %}
 </div>
 <script>
@@ -364,6 +418,53 @@
       }, 80);
     });
   });
+
+  /* しおり（ここまで読んだ）：段落に色を付け、「続きから読む」でジャンプ */
+  var bookmarkIdx = (typeof window.__bookmarkIdx === 'number') ? window.__bookmarkIdx : null;
+  if (bookmarkIdx !== null && units[bookmarkIdx]) {
+    units[bookmarkIdx].classList.add('has-bookmark');
+  }
+  var jumpBtn = document.getElementById('bookmark-jump');
+  if (jumpBtn && bookmarkIdx !== null) {
+    jumpBtn.addEventListener('click', function () {
+      var target = units[bookmarkIdx];
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      target.classList.remove('flash');
+      void target.offsetWidth;
+      target.classList.add('flash');
+    });
+  }
+
+  /* 「ここまで読んだ」ボタン：今見えている先頭の段落をしおりにする */
+  function firstVisibleUnitIndex() {
+    if (!units.length) return null;
+    var i, r;
+    if (bodyEl.classList.contains('vertical')) {
+      var crect = bodyEl.getBoundingClientRect();
+      var best = null, bestRight = -Infinity;
+      for (i = 0; i < units.length; i++) {
+        r = units[i].getBoundingClientRect();
+        if (r.right > crect.left + 4 && r.left < crect.right - 4 && r.bottom > crect.top && r.top < crect.bottom) {
+          if (r.right > bestRight) { bestRight = r.right; best = i; }
+        }
+      }
+      return best;
+    }
+    for (i = 0; i < units.length; i++) {
+      r = units[i].getBoundingClientRect();
+      if (r.bottom > 90 && r.top < window.innerHeight) return i;
+    }
+    return null;
+  }
+  var bookmarkForm = document.getElementById('bookmark-form');
+  if (bookmarkForm) {
+    bookmarkForm.addEventListener('submit', function (e) {
+      var idx = firstVisibleUnitIndex();
+      if (idx === null) { e.preventDefault(); return; }
+      document.getElementById('bookmark-line-index').value = idx;
+    });
+  }
 
   /* 付箋モード（段落クリックで編集カードを開く） */
   var toggleBtn = document.getElementById('fusen-toggle');

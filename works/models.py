@@ -97,3 +97,30 @@ class Fusen(models.Model):
 
     def __str__(self):
         return f'{self.work_slug} / {self.user} / {self.line_index}行目'
+
+
+class Bookmark(models.Model):
+    """しおり。ユーザーが作品ごとに1つだけ挟める「ここまで読んだ」の印。
+    付箋（複数付けられてメモも書ける）とは別に、どこまで読んだかが
+    分かるようにするためのもの。挟み直すと新しい位置に移る。"""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        verbose_name='ユーザー', related_name='bookmarks',
+    )
+    work_slug = models.CharField('作品', max_length=50, db_index=True)
+    line_index = models.PositiveIntegerField('段落番号')
+    updated_at = models.DateTimeField('更新日時', auto_now=True)
+
+    class Meta:
+        verbose_name = 'しおり'
+        verbose_name_plural = 'しおり'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'work_slug'],
+                name='bookmark_unique_user_work',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.work_slug} / {self.user} / {self.line_index}行目'
