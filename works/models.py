@@ -72,3 +72,28 @@ class RoomPresence(models.Model):
             .select_related('user')
             .order_by('joined_at')
         )
+
+
+class Fusen(models.Model):
+    """付箋。ログイン中のユーザーが、作品本文の段落（行）に付けられる
+    しおり＋メモ。本文の段落は「空行を除いた行の番号」（line_index）で指す。
+    この番号は、本文テキストの行とルビHTMLの段落（<br>区切り）が
+    全作品で1対1に対応することを確認済み（scripts/make_ruby.py 参照）。
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        verbose_name='ユーザー', related_name='fusens',
+    )
+    work_slug = models.CharField('作品', max_length=50, db_index=True)
+    line_index = models.PositiveIntegerField('段落番号')
+    memo = models.TextField('メモ', max_length=300, blank=True)
+    created_at = models.DateTimeField('作成日時', auto_now_add=True)
+
+    class Meta:
+        ordering = ['line_index', 'created_at']
+        verbose_name = '付箋'
+        verbose_name_plural = '付箋'
+
+    def __str__(self):
+        return f'{self.work_slug} / {self.user} / {self.line_index}行目'

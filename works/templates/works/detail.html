@@ -29,28 +29,156 @@
     <p id="tts-unsupported" class="text-danger small mb-0 mt-2 d-none">このブラウザは読み上げに対応していません。SafariやChromeでお試しください。</p>
   </div>
 </div>
-<div class="d-flex justify-content-end mb-2">
+<div class="d-flex flex-wrap justify-content-end gap-2 mb-2">
+  <button type="button" id="ruby-toggle" class="btn btn-outline-dark btn-sm">ルビをつける</button>
   <button type="button" id="vertical-toggle" class="btn btn-outline-dark btn-sm">📖 縦書きで読む</button>
+  {% if user.is_authenticated %}
+  <button type="button" id="fusen-toggle" class="btn btn-outline-dark btn-sm">🏷 付箋モード</button>
+  {% endif %}
 </div>
-<div class="reading" id="reading-body">
+<div id="vertical-pager" class="d-none justify-content-between align-items-center mb-2">
+  <button type="button" id="page-next" class="btn btn-outline-dark btn-sm">◀ 次のページ</button>
+  <span id="page-info" class="small text-muted"></span>
+  <button type="button" id="page-prev" class="btn btn-outline-dark btn-sm">前のページ ▶</button>
+</div>
+{% if user.is_authenticated %}
+<p id="fusen-help" class="text-muted small d-none text-end mb-2">付箋モード中：気になった段落をクリックすると、そこに付箋を付けられます。</p>
+{% endif %}
+<div class="reading no-ruby" id="reading-body">
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
+{% if user.is_authenticated %}
+<div id="fusen-editor" class="card shadow d-none" style="position:fixed; left:50%; transform:translateX(-50%); bottom:1rem; z-index:1050; width:min(92vw, 34rem);">
+  <div class="card-body">
+    <p class="small text-muted mb-1">この段落に付箋を付けます</p>
+    <p id="fusen-excerpt" class="small mb-2"></p>
+    <form method="post" action="{% url 'add_fusen' work.slug %}">
+      {% csrf_token %}
+      <input type="hidden" name="line_index" id="fusen-line-index">
+      <textarea name="memo" rows="2" maxlength="300" class="form-control mb-2" placeholder="メモ（空でもOKです）"></textarea>
+      <div class="d-flex gap-2 justify-content-end">
+        <button type="button" id="fusen-cancel" class="btn btn-outline-secondary btn-sm">やめる</button>
+        <button type="submit" class="btn btn-dark btn-sm">付箋を付ける</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
 <script>
 (function () {
-  var btn = document.getElementById('vertical-toggle');
   var bodyEl = document.getElementById('reading-body');
-  function apply(on) {
-    bodyEl.classList.toggle('vertical', on);
-    btn.textContent = on ? '📖 横書きに戻す' : '📖 縦書きで読む';
-    try { localStorage.setItem('bungaku-vertical', on ? '1' : ''); } catch (e) {}
-  }
-  var saved = '';
-  try { saved = localStorage.getItem('bungaku-vertical') || ''; } catch (e) {}
-  if (saved) apply(true);
-  btn.addEventListener('click', function () {
-    apply(!bodyEl.classList.contains('vertical'));
-    bodyEl.scrollLeft = 0; bodyEl.scrollTop = 0;
+
+  /* 本文を「段落（行）」単位の span に分ける。付箋の段落番号と対応させるため。
+     ルビHTMLは <p> の中に <br> 区切りで段落が入っているので、
+     <br> ごとに区切って包み直す。番号は本文テキストの行番号と一致する。 */
+  var units = [];
+  bodyEl.querySelectorAll('p').forEach(function (p) {
+    var groups = [[]];
+    Array.prototype.slice.call(p.childNodes).forEach(function (node) {
+      if (node.nodeName === 'BR') { groups.push([]); }
+      else { groups[groups.length - 1].push(node); }
+    });
+    groups.forEach(function (nodes, gi) {
+      var span = document.createElement('span');
+      span.className = 'unit';
+      span.dataset.idx = units.length;
+      nodes.forEach(function (n) { span.appendChild(n); });
+      p.appendChild(span);
+      units.push(span);
+      if (gi < groups.length - 1) p.appendChild(document.createElement('br'));
+    });
   });
+  window.__bungakuUnits = units;
+
+  function plainText(el) {
+    var clone = el.cloneNode(true);
+    clone.querySelectorAll('rt').forEach(function (rt) { rt.remove(); });
+    return clone.textContent.replace(/\s+/g, ' ').trim();
+  }
+  window.__bungakuPlainText = plainText;
+
+  /* ルビON/OFF（初期はON。選んだら覚える） */
+  var rubyBtn = document.getElementById('ruby-toggle');
+  function applyRuby(on) {
+    bodyEl.classList.toggle('no-ruby', !on);
+    rubyBtn.textContent = on ? 'ルビを消す' : 'ルビをつける';
+    try { localStorage.setItem('bungaku-ruby', on ? '1' : '0'); } catch (e) {}
+  }
+  var savedRuby = null;
+  try { savedRuby = localStorage.getItem('bungaku-ruby'); } catch (e) {}
+  /* 初期はルビなし（漢字だけ）。前に「つける」を選んだ人だけONで開く */
+  if (savedRuby === '1') applyRuby(true); else applyRuby(false);
+  rubyBtn.addEventListener('click', function () {
+    applyRuby(bodyEl.classList.contains('no-ruby'));
+  });
+
+  /* 縦書き（Kindle風：1画面＝1ページでめくる） */
+  var vBtn = document.getElementById('vertical-toggle');
+  var pager = document.getElementById('vertical-pager');
+  var pageInfo = document.getElementById('page-info');
+  function isVertical() { return bodyEl.classList.contains('vertical'); }
+  function pageTotal() {
+    if (!bodyEl.clientWidth) return 1;
+    return Math.max(1, Math.round(bodyEl.scrollWidth / bodyEl.clientWidth));
+  }
+  function pageCurrent() {
+    var max = bodyEl.scrollWidth - bodyEl.clientWidth;
+    if (max <= 0 || !bodyEl.clientWidth) return 1;
+    var sl = bodyEl.scrollLeft;
+    var fromStart = sl < 0 ? -sl : (max - sl);
+    if (sl === 0) fromStart = 0;
+    return Math.min(pageTotal(), Math.round(fromStart / bodyEl.clientWidth) + 1);
+  }
+  function updatePager() {
+    if (!isVertical()) return;
+    pageInfo.textContent = pageCurrent() + ' / ' + pageTotal() + ' ページ';
+  }
+  function goPage(dir) {
+    /* dir=+1 次のページ（左へ）, -1 前のページ（右へ） */
+    var sl = bodyEl.scrollLeft;
+    var w = bodyEl.clientWidth;
+    if (sl < 0 || sl === 0) { bodyEl.scrollBy({ left: -dir * w, behavior: 'smooth' }); }
+    else { bodyEl.scrollBy({ left: -dir * w, behavior: 'smooth' }); }
+  }
+  function applyVertical(on) {
+    bodyEl.classList.toggle('vertical', on);
+    vBtn.textContent = on ? '📖 横書きに戻す' : '📖 縦書きで読む';
+    pager.classList.toggle('d-none', !on);
+    pager.classList.toggle('d-flex', on);
+    try { localStorage.setItem('bungaku-vertical', on ? '1' : ''); } catch (e) {}
+    bodyEl.scrollLeft = 0; bodyEl.scrollTop = 0;
+    setTimeout(updatePager, 60);
+  }
+  var savedV = '';
+  try { savedV = localStorage.getItem('bungaku-vertical') || ''; } catch (e) {}
+  if (savedV) applyVertical(true);
+  vBtn.addEventListener('click', function () { applyVertical(!isVertical()); });
+  document.getElementById('page-next').addEventListener('click', function () { goPage(1); });
+  document.getElementById('page-prev').addEventListener('click', function () { goPage(-1); });
+  var pagerTick = false;
+  bodyEl.addEventListener('scroll', function () {
+    if (pagerTick) return;
+    pagerTick = true;
+    setTimeout(function () { pagerTick = false; updatePager(); }, 120);
+  });
+  window.addEventListener('resize', updatePager);
+  bodyEl.addEventListener('click', function (e) {
+    if (!isVertical()) return;
+    if (bodyEl.classList.contains('fusen-mode')) return;
+    var sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    var rect = bodyEl.getBoundingClientRect();
+    var x = e.clientX - rect.left;
+    if (x < rect.width * 0.30) goPage(1);
+    else if (x > rect.width * 0.70) goPage(-1);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!isVertical()) return;
+    if (e.key === 'ArrowLeft') goPage(1);
+    else if (e.key === 'ArrowRight') goPage(-1);
+  });
+  window.__bungakuApplyVertical = applyVertical;
+  window.__bungakuIsVertical = isVertical;
 })();
 </script>
 <script>
@@ -177,6 +305,97 @@
   });
 
   window.addEventListener('pagehide', function () { if (synth) synth.cancel(); });
+})();
+</script>
+<div id="fusen" class="mt-4">
+  <h2 class="h5">🏷 付箋</h2>
+  {% if user.is_authenticated %}
+    {% if fusens %}
+      {% for fusen in fusens %}
+      <div class="card mb-2 fusen-item" data-line="{{ fusen.line_index }}">
+        <div class="card-body py-2">
+          <p class="mb-1">
+            <button type="button" class="btn btn-link btn-sm p-0 text-start fusen-jump" data-line="{{ fusen.line_index }}">📌 {{ fusen.excerpt }}…</button>
+          </p>
+          {% if fusen.memo %}<p class="mb-1">{{ fusen.memo|linebreaksbr }}</p>{% endif %}
+          <p class="text-muted small mb-0">
+            {{ fusen.created_at|date:"Y年n月j日 H:i" }}
+            <form method="post" action="{% url 'delete_fusen' fusen.pk %}" class="d-inline ms-2"
+                  onsubmit="return confirm('この付箋を削除しますか？');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm">削除</button>
+            </form>
+          </p>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="text-muted small">まだ付箋はありません。「🏷 付箋モード」をONにして、気になった段落をクリックすると付けられます。付けた付箋はここに並びます。</p>
+    {% endif %}
+  {% else %}
+    <p class="text-muted small"><a href="{% url 'login' %}">ログイン</a>すると、気になった段落に付箋（しおり＋メモ）を付けられます。</p>
+  {% endif %}
+</div>
+<script>
+(function () {
+  var units = window.__bungakuUnits || [];
+  var bodyEl = document.getElementById('reading-body');
+
+  /* 付箋が付いている段落に色を付ける */
+  document.querySelectorAll('.fusen-item').forEach(function (item) {
+    var idx = parseInt(item.dataset.line, 10);
+    if (units[idx]) units[idx].classList.add('has-fusen');
+  });
+
+  /* 付箋一覧から本文へジャンプ */
+  document.querySelectorAll('.fusen-jump').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var idx = parseInt(btn.dataset.line, 10);
+      var target = units[idx];
+      if (!target) return;
+      if (window.__bungakuIsVertical && window.__bungakuIsVertical()) {
+        window.__bungakuApplyVertical(false);
+      }
+      setTimeout(function () {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.classList.remove('flash');
+        void target.offsetWidth;
+        target.classList.add('flash');
+      }, 80);
+    });
+  });
+
+  /* 付箋モード（段落クリックで編集カードを開く） */
+  var toggleBtn = document.getElementById('fusen-toggle');
+  if (!toggleBtn) return;
+  var help = document.getElementById('fusen-help');
+  var editor = document.getElementById('fusen-editor');
+  var excerptEl = document.getElementById('fusen-excerpt');
+  var lineInput = document.getElementById('fusen-line-index');
+  function setMode(on) {
+    bodyEl.classList.toggle('fusen-mode', on);
+    toggleBtn.classList.toggle('btn-dark', on);
+    toggleBtn.classList.toggle('btn-outline-dark', !on);
+    toggleBtn.textContent = on ? '🏷 付箋モード中（終了）' : '🏷 付箋モード';
+    if (help) help.classList.toggle('d-none', !on);
+    if (!on && editor) editor.classList.add('d-none');
+  }
+  toggleBtn.addEventListener('click', function () {
+    setMode(!bodyEl.classList.contains('fusen-mode'));
+  });
+  bodyEl.addEventListener('click', function (e) {
+    if (!bodyEl.classList.contains('fusen-mode')) return;
+    var unit = e.target.closest ? e.target.closest('.unit') : null;
+    if (!unit || !editor) return;
+    lineInput.value = unit.dataset.idx;
+    var text = window.__bungakuPlainText ? window.__bungakuPlainText(unit) : unit.textContent;
+    excerptEl.textContent = text.length > 80 ? text.slice(0, 80) + '…' : text;
+    editor.classList.remove('d-none');
+  });
+  var cancelBtn = document.getElementById('fusen-cancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', function () {
+    editor.classList.add('d-none');
+  });
 })();
 </script>
 {% else %}

@@ -16,8 +16,22 @@
     /* 縦書きモード（本のように右から左へ読む） */
     .reading.vertical { writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl;
       max-width: 100%; height: 68vh; overflow-x: auto; overflow-y: hidden;
-      padding: 0.5em 0.2em; border-top: 1px solid #e7dfcd; border-bottom: 1px solid #e7dfcd; }
+      padding: 0.5em 0.2em; border-top: 1px solid #e7dfcd; border-bottom: 1px solid #e7dfcd;
+      scroll-behavior: smooth; }
     .reading.vertical p { margin-bottom: 0; margin-left: 1.4em; }
+    /* ルビOFF（漢字だけの本文）。読みに自信がある人向け */
+    .reading.no-ruby rt { display: none; }
+    /* 付箋が付いた段落は、うすい黄色でそっと色づける */
+    .reading .unit.has-fusen { background-color: rgba(255, 205, 66, 0.30); border-radius: 0.2em; }
+    /* 付箋モード中は段落をクリックできることを示す */
+    .reading.fusen-mode .unit { cursor: pointer; }
+    .reading.fusen-mode .unit:hover { background-color: rgba(47, 62, 70, 0.10); }
+    /* 付箋一覧からジャンプした段落を一瞬光らせる */
+    .reading .unit.flash { animation: fusen-flash 1.8s ease; }
+    @keyframes fusen-flash {
+      0% { background-color: rgba(255, 160, 0, 0.55); }
+      100% { background-color: rgba(255, 205, 66, 0.30); }
+    }
   </style>
 </head>
 <body>

@@ -8,13 +8,14 @@ from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
-from django.http import Http404
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import ImpressionForm
-from .models import Impression, RoomPresence
+from .models import Fusen, Impression, RoomPresence
 
 WORKS_CSV = settings.DATA_DIR / 'works.csv'
 TEXTS_DIR = settings.DATA_DIR / 'texts'
@@ -118,14 +119,71 @@ def detail(request, slug):
     body = text_path.read_text(encoding='utf-8') if text_path.exists() else None
 
     impressions = Impression.objects.filter(work_slug=slug)
+
+    # 付箋（ログイン中のユーザー本人のものだけ）。一覧には段落の冒頭も出す。
+    fusens = []
+    if request.user.is_authenticated and body:
+        paragraphs = split_paragraphs(body)
+        fusens = list(Fusen.objects.filter(user=request.user, work_slug=slug))
+        for fusen in fusens:
+            if 0 <= fusen.line_index < len(paragraphs):
+                fusen.excerpt = paragraphs[fusen.line_index][:60]
+            else:
+                fusen.excerpt = ''
+
     return render(request, 'works/detail.html', {
         'work': work,
         'body': body,
         'body_ruby': load_ruby_body(work),
         'impressions': impressions,
         'form': form,
+        'fusens': fusens,
         'jitsi_room_url': jitsi_room_url(slug, work['title']),
     })
+
+
+def split_paragraphs(body):
+    """本文テキストを「空行を除いた行」のリストにする。
+    付箋の line_index はこの番号で、ルビHTML側の段落（<br>区切り）と
+    全作品で1対1に対応する。"""
+    return [line.strip() for line in body.split('\n') if line.strip()]
+
+
+@login_required
+@require_POST
+def add_fusen(request, slug):
+    """本文の段落に付箋を付ける。段落番号（line_index）とメモ（空でも可）を
+    受け取り、自分の付箋として保存する。"""
+    work = get_work_or_404(slug)
+    text_path = TEXTS_DIR / work['file']
+    body = text_path.read_text(encoding='utf-8') if text_path.exists() else ''
+    paragraphs = split_paragraphs(body)
+    try:
+        line_index = int(request.POST.get('line_index', ''))
+    except ValueError:
+        raise Http404('段落が見つかりません')
+    if not 0 <= line_index < len(paragraphs):
+        raise Http404('段落が見つかりません')
+    memo = request.POST.get('memo', '').strip()[:300]
+    Fusen.objects.create(
+        user=request.user, work_slug=slug,
+        line_index=line_index, memo=memo,
+    )
+    url = reverse('detail', kwargs={'slug': slug})
+    return HttpResponseRedirect(url + '#fusen')
+
+
+@login_required
+@require_POST
+def delete_fusen(request, pk):
+    """自分の付箋だけ削除できる。他人の付箋は削除できない。"""
+    fusen = get_object_or_404(Fusen, pk=pk)
+    if fusen.user != request.user:
+        raise Http404('付箋が見つかりません')
+    slug = fusen.work_slug
+    fusen.delete()
+    url = reverse('detail', kwargs={'slug': slug})
+    return HttpResponseRedirect(url + '#fusen')
 
 
 @login_required
