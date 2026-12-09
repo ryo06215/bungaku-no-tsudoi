@@ -75,7 +75,7 @@
   bodyEl.querySelectorAll('p').forEach(function (p) {
     var groups = [[]];
     Array.prototype.slice.call(p.childNodes).forEach(function (node) {
-      if (node.nodeName === 'BR') { groups.push([]); }
+      if (node.nodeName === 'BR') { groups.push([]); node.remove(); }
       else { groups[groups.length - 1].push(node); }
     });
     groups.forEach(function (nodes, gi) {
@@ -97,7 +97,7 @@
   }
   window.__bungakuPlainText = plainText;
 
-  /* ルビON/OFF（初期はON。選んだら覚える） */
+  /* ルビON/OFF（初期はOFF。選んだら覚える） */
   var rubyBtn = document.getElementById('ruby-toggle');
   function applyRuby(on) {
     bodyEl.classList.toggle('no-ruby', !on);
