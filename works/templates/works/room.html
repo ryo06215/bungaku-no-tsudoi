@@ -4,7 +4,7 @@
 
 {% block content %}
 <p><a href="{% url 'detail' work.slug %}">&larr; 『{{ work.title }}』の本文へ戻る</a></p>
-<h1 class="h4">『{{ work.title }}』の通話ルーム</h1>
+<h1 class="h4">『{{ work.title_ruby|safe }}』の通話ルーム</h1>
 <p class="text-muted">{{ work.author }}</p>
 
 <div class="alert alert-light border">

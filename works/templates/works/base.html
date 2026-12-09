@@ -8,8 +8,16 @@
   <style>
     body { font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", serif; background: #faf7f0; }
     .site-header { background: #2f3e46; }
-    .reading { max-width: 42em; margin: 0 auto; font-size: 1.1rem; line-height: 2.0; }
+    .reading { max-width: 42em; margin: 0 auto; font-size: 1.1rem; line-height: 2.1; }
     .reading p { margin-bottom: 1.2em; }
+    /* ルビは目立たせない：小さく、薄いグレーで */
+    ruby rt { font-size: 0.42em; color: #9a917f; letter-spacing: 0; font-weight: normal; }
+    h1 ruby rt, .card-title ruby rt { color: #b0a892; }
+    /* 縦書きモード（本のように右から左へ読む） */
+    .reading.vertical { writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl;
+      max-width: 100%; height: 68vh; overflow-x: auto; overflow-y: hidden;
+      padding: 0.5em 0.2em; border-top: 1px solid #e7dfcd; border-bottom: 1px solid #e7dfcd; }
+    .reading.vertical p { margin-bottom: 0; margin-left: 1.4em; }
   </style>
 </head>
 <body>

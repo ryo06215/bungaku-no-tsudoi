@@ -11,7 +11,7 @@
   <div class="col">
     <div class="card h-100">
       <div class="card-body">
-        <h2 class="card-title h5">『{{ work.title }}』</h2>
+        <h2 class="card-title h5">『{{ work.title_ruby|safe }}』</h2>
         <p class="card-subtitle text-muted mb-2">{{ work.author }}</p>
         <p class="card-text">{{ work.summary }}</p>
         <p class="card-text text-muted small">約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分</p>

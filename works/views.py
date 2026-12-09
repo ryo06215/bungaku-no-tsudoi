@@ -1,4 +1,7 @@
 import csv
+import json
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
@@ -47,10 +50,36 @@ def jitsi_room_url(slug, title=None):
     return url
 
 
+RUBY_TITLES_JSON = settings.DATA_DIR / 'ruby_titles.json'
+RUBY_TEXTS_DIR = settings.DATA_DIR / 'texts_ruby'
+
+
+@lru_cache(maxsize=1)
+def load_ruby_titles():
+    """タイトルのルビHTML（scripts/make_ruby.py で事前生成）。なければ空。"""
+    try:
+        return json.loads(RUBY_TITLES_JSON.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def load_ruby_body(work):
+    """本文のルビHTML（事前生成済み）。なければ None（通常表示にフォールバック）。"""
+    path = RUBY_TEXTS_DIR / (Path(work['file']).stem + '.html')
+    try:
+        return path.read_text(encoding='utf-8')
+    except OSError:
+        return None
+
+
 def load_works():
     """data/works.csv から作品一覧を読み込む（授業の書籍アプリと同じ流れ）。"""
     with open(WORKS_CSV, encoding='utf-8') as f:
-        return list(csv.DictReader(f))
+        works = list(csv.DictReader(f))
+    ruby_titles = load_ruby_titles()
+    for work in works:
+        work['title_ruby'] = ruby_titles.get(work['slug'], work['title'])
+    return works
 
 
 def get_work_or_404(slug):
@@ -92,6 +121,7 @@ def detail(request, slug):
     return render(request, 'works/detail.html', {
         'work': work,
         'body': body,
+        'body_ruby': load_ruby_body(work),
         'impressions': impressions,
         'form': form,
         'jitsi_room_url': jitsi_room_url(slug, work['title']),

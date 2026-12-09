@@ -4,14 +4,181 @@
 
 {% block content %}
 <p><a href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
-<h1 class="h4">『{{ work.title }}』</h1>
+<h1 class="h4">『{{ work.title_ruby|safe }}』</h1>
 <p class="text-muted">{{ work.author }} ／ 約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分</p>
 <hr>
 
 {% if body %}
-<div class="reading">
-  {{ body|linebreaks }}
+<div class="card mb-3">
+  <div class="card-body py-3">
+    <h2 class="h6 mb-2">🔊 読み上げ</h2>
+    <p class="text-muted small mb-2">スマホやパソコンの音声で、本文を読み上げます。電車の中など、目を使わずに聴けます。</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <button type="button" id="tts-play" class="btn btn-dark btn-sm">▶ 読み上げる</button>
+      <button type="button" id="tts-pause" class="btn btn-outline-dark btn-sm" disabled>⏸ 一時停止</button>
+      <button type="button" id="tts-stop" class="btn btn-outline-dark btn-sm" disabled>■ 止める</button>
+      <label class="small mb-0 ms-1">速さ
+        <select id="tts-rate" class="form-select form-select-sm d-inline-block w-auto ms-1">
+          <option value="0.8">ゆっくり</option>
+          <option value="1" selected>ふつう</option>
+          <option value="1.2">はやい</option>
+        </select>
+      </label>
+    </div>
+    <p id="tts-status" class="text-muted small mb-0 mt-2"></p>
+    <p id="tts-unsupported" class="text-danger small mb-0 mt-2 d-none">このブラウザは読み上げに対応していません。SafariやChromeでお試しください。</p>
+  </div>
 </div>
+<div class="d-flex justify-content-end mb-2">
+  <button type="button" id="vertical-toggle" class="btn btn-outline-dark btn-sm">📖 縦書きで読む</button>
+</div>
+<div class="reading" id="reading-body">
+  {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
+</div>
+<script>
+(function () {
+  var btn = document.getElementById('vertical-toggle');
+  var bodyEl = document.getElementById('reading-body');
+  function apply(on) {
+    bodyEl.classList.toggle('vertical', on);
+    btn.textContent = on ? '📖 横書きに戻す' : '📖 縦書きで読む';
+    try { localStorage.setItem('bungaku-vertical', on ? '1' : ''); } catch (e) {}
+  }
+  var saved = '';
+  try { saved = localStorage.getItem('bungaku-vertical') || ''; } catch (e) {}
+  if (saved) apply(true);
+  btn.addEventListener('click', function () {
+    apply(!bodyEl.classList.contains('vertical'));
+    bodyEl.scrollLeft = 0; bodyEl.scrollTop = 0;
+  });
+})();
+</script>
+<script>
+(function () {
+  var synth = window.speechSynthesis;
+  var playBtn = document.getElementById('tts-play');
+  var pauseBtn = document.getElementById('tts-pause');
+  var stopBtn = document.getElementById('tts-stop');
+  var rateSel = document.getElementById('tts-rate');
+  var statusEl = document.getElementById('tts-status');
+  var unsupportedEl = document.getElementById('tts-unsupported');
+  if (!synth) {
+    unsupportedEl.classList.remove('d-none');
+    playBtn.disabled = true;
+    return;
+  }
+  var chunks = [];
+  var index = 0;
+  var playing = false;
+  var paused = false;
+
+  function makeChunks(text) {
+    var cleaned = text.replace(/\s+/g, ' ').trim();
+    var sentences = cleaned.match(/[^。！？]+[。！？]?/g) || [cleaned];
+    var out = [], cur = '';
+    sentences.forEach(function (s) {
+      if (cur && (cur + s).length > 200) { out.push(cur); cur = s; }
+      else { cur += s; }
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function pickJapaneseVoice() {
+    var voices = synth.getVoices();
+    for (var i = 0; i < voices.length; i++) {
+      if (voices[i].lang && voices[i].lang.indexOf('ja') === 0) return voices[i];
+    }
+    return null;
+  }
+
+  function updateStatus() {
+    if (playing && chunks.length) {
+      statusEl.textContent = '読んでいる場所：' + Math.min(index + 1, chunks.length) + ' / ' + chunks.length + ' か所目';
+    }
+  }
+
+  function resetButtons() {
+    playBtn.textContent = '▶ 読み上げる';
+    playBtn.disabled = false;
+    pauseBtn.disabled = true;
+    pauseBtn.textContent = '⏸ 一時停止';
+    stopBtn.disabled = true;
+  }
+
+  function speakChunk() {
+    if (!playing || paused) return;
+    if (index >= chunks.length) {
+      playing = false;
+      statusEl.textContent = '読み上げが終わりました。';
+      resetButtons();
+      return;
+    }
+    var u = new SpeechSynthesisUtterance(chunks[index]);
+    u.lang = 'ja-JP';
+    u.rate = parseFloat(rateSel.value);
+    var voice = pickJapaneseVoice();
+    if (voice) u.voice = voice;
+    u.onend = function () {
+      if (!playing || paused) return;
+      index++;
+      updateStatus();
+      speakChunk();
+    };
+    u.onerror = function () {
+      playing = false;
+      paused = false;
+      statusEl.textContent = '読み上げを中止しました。';
+      resetButtons();
+    };
+    synth.speak(u);
+  }
+
+  playBtn.addEventListener('click', function () {
+    if (paused) {
+      paused = false;
+      synth.resume();
+      playBtn.textContent = '▶ 読み上げる';
+      playBtn.disabled = true;
+      pauseBtn.disabled = false;
+      return;
+    }
+    if (playing) return;
+    var clone = document.getElementById('reading-body').cloneNode(true);
+    clone.querySelectorAll('rt').forEach(function (el) { el.remove(); });
+    var raw = clone.innerText;
+    chunks = makeChunks(raw);
+    index = 0;
+    playing = true;
+    paused = false;
+    playBtn.disabled = true;
+    pauseBtn.disabled = false;
+    stopBtn.disabled = false;
+    updateStatus();
+    speakChunk();
+  });
+
+  pauseBtn.addEventListener('click', function () {
+    if (!playing || paused) return;
+    paused = true;
+    synth.pause();
+    playBtn.textContent = '▶ 再開する';
+    playBtn.disabled = false;
+    pauseBtn.disabled = true;
+  });
+
+  stopBtn.addEventListener('click', function () {
+    synth.cancel();
+    playing = false;
+    paused = false;
+    index = 0;
+    statusEl.textContent = '';
+    resetButtons();
+  });
+
+  window.addEventListener('pagehide', function () { if (synth) synth.cancel(); });
+})();
+</script>
 {% else %}
 <div class="alert alert-secondary">この作品の本文は準備中です。</div>
 {% endif %}
