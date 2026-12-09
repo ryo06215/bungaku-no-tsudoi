@@ -4,7 +4,7 @@
 {% block title %}作品一覧 | 文学の集い{% endblock %}
 
 {% block content %}
-<div class="hero mb-4">
+<div class="hero">
   <img src="{% static 'works/images/main-visual.webp' %}" alt="夜行列車の窓いっぱいの銀河と、窓際で本を読む人" class="hero-img">
   <div class="hero-shade"></div>
   <div class="hero-lines" aria-hidden="true">
@@ -25,13 +25,18 @@
   </div>
 </div>
 
-<h1 class="h4 mb-3">作品一覧（全{{ works|length }}作品）</h1>
-<p class="text-muted">まずはこの10作品から。通話で語り合う相手が分散しないよう、作品数はあえて絞っています。</p>
+<div class="section-band">
+  <div class="container">
+    <h1 class="h4 mb-2">作品一覧（全{{ works|length }}作品）</h1>
+    <p class="mb-0">まずはこの10作品から。通話で語り合う相手が分散しないよう、作品数はあえて絞っています。</p>
+  </div>
+</div>
 
-<div class="row row-cols-1 row-cols-md-2 g-3">
+<div class="row row-cols-1 row-cols-md-2 g-3 mt-1">
   {% for work in works %}
   <div class="col">
-    <div class="card h-100">
+    <div class="card h-100 work-card">
+      <div class="work-band">{{ work.opening }}</div>
       <div class="card-body">
         <h2 class="card-title h5">『{{ work.title_ruby|safe }}』</h2>
         <p class="card-subtitle text-muted mb-2">{{ work.author }}</p>
