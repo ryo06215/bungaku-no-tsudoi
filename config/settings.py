@@ -1,5 +1,5 @@
 """
-Django settings for config project.（文学の集い）
+Django settings for config project.（ゆるり文庫）
 
 授業教材と同じ流儀で、最小構成にしています。
 """

@@ -1,7 +1,7 @@
 {% extends 'works/base.html' %}
 {% load static %}
 
-{% block title %}作品一覧 | 文学の集い{% endblock %}
+{% block title %}作品一覧 | ゆるり文庫{% endblock %}
 
 {% block content %}
 <div class="hero">
@@ -32,20 +32,22 @@
   </div>
 </div>
 
-<div class="row row-cols-1 row-cols-md-2 g-3 mt-1">
+<div class="works-wrap">
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mt-1">
   {% for work in works %}
   <div class="col">
     <div class="card h-100 work-card">
       <div class="work-band">{{ work.opening }}</div>
-      <div class="card-body">
+      <div class="card-body d-flex flex-column">
         <h2 class="card-title h5">『{{ work.title_ruby|safe }}』</h2>
         <p class="card-subtitle text-muted mb-2">{{ work.author }}</p>
         <p class="card-text">{{ work.summary }}</p>
-        <p class="card-text text-muted small">約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分</p>
-        <a href="{% url 'detail' work.slug %}" class="btn btn-outline-dark btn-sm">読む</a>
+        <p class="card-text text-muted small mt-auto">約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分</p>
+        <div><a href="{% url 'detail' work.slug %}" class="btn btn-outline-dark btn-sm">読む</a></div>
       </div>
     </div>
   </div>
   {% endfor %}
+</div>
 </div>
 {% endblock %}
