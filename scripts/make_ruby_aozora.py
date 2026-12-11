@@ -6,9 +6,13 @@
   最優先する。例: 『こころ』の「私」は わたし ではなく わたくし。
 - ただしルビON時は今まで通り「全部の漢字」にルビを出す（変えない）。
   青空文庫は注記箇所が限られるので、不足分は次の順で補う:
-  1. その作品の注記から作った「作品内読み辞書」（同じ語は作品中ずっと同じ読み。
-     注記が無い出現箇所にも作品の読みを適用する。読みが割れる語は辞書に入れない）
-  2. 辞書（pykakasi）による推定（従来方式。make_ruby.py の変換を再利用）
+  1. 作品固有の読みの「上書き辞書」。注記から作った作品内読み辞書のうち、
+     形態素解析（Janome）が文脈の中でも系統的に読みを外す語だけを残す
+     （例: 『こころ』の私=わたくし）。注記は「読みが自明でない箇所」に
+     偏って付くため、辞書をそのまま全出現に適用すると、人=にん のように
+     日常の読みまで上書きしてしまう（2026-12-10 に発覚し方式を変更）。
+  2. 形態素解析（Janome / MeCab IPAdic）による文脈推定。
+     解析できない語だけ pykakasi に落とす。
 
 外字（※）の扱い:
   青空文庫テキストではJIS外の漢字が「※」で表され、従来の本文ではその字が
@@ -37,7 +41,13 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_ruby import to_ruby_html as kakasi_ruby_html  # noqa: E402
+from make_ruby import (  # noqa: E402
+    is_kana, kata_to_hira, ruby_segment,
+    to_ruby_html as kakasi_ruby_html,
+)
+from janome.tokenizer import Tokenizer as _JanomeTokenizer  # noqa: E402
+
+_tokenizer = _JanomeTokenizer()
 
 BASE = Path(__file__).resolve().parent.parent
 DATA = BASE / 'data'
@@ -235,23 +245,49 @@ def tokenize(annotated_text):
 
 
 def select_body(entries, current_text):
-    """現在の本文（非空行を連結した文字列）に一致する範囲の entries を切り出す。"""
+    """現在の本文に一致する範囲の entries を切り出す。
+
+    本文に外字が復元済みの場合、原文側の ※ は任意の1字として照合する。
+    本文から外字が抜けている場合（初回）は ※ を除いた投影で照合する。
+    """
     cur_joined = ''.join(ln for ln in current_text.split('\n') if ln.strip())
-    proj, idx_map = [], []
+    proj = ''.join(ch for ch, _ in entries)
+
+    def matches_at(start):
+        if start < 0 or start + len(cur_joined) > len(proj):
+            return False
+        return all(pc == '※' or pc == cc
+                   for pc, cc in zip(proj[start:start + len(cur_joined)],
+                                     cur_joined))
+
+    # 復元済み外字を含む本文: アンカー区間で候補を探し ※=任意1字で照合
+    start = -1
+    for off in (0, 500, 2000, 10000):
+        if off >= len(cur_joined):
+            break
+        anchor = cur_joined[off:off + 100]
+        cand = proj.find(anchor)
+        while cand >= 0:
+            if matches_at(cand - off):
+                start = cand - off
+                break
+            cand = proj.find(anchor, cand + 1)
+        if start >= 0:
+            break
+    if start >= 0:
+        return entries[start:start + len(cur_joined)], 'OK'
+    # 外字が抜けた本文（初回）: ※を除いた投影で照合
+    proj2, idx_map = [], []
     for i, (ch, sid) in enumerate(entries):
         if ch == '※':
             continue
         idx_map.append(i)
-        proj.append(ch)
-    proj = ''.join(proj)
-    start = proj.find(cur_joined)
-    if start < 0:
+        proj2.append(ch)
+    proj2 = ''.join(proj2)
+    s2 = proj2.find(cur_joined)
+    if s2 < 0:
         return None, '本文が原文ストリームに見つからない'
-    end = start + len(cur_joined)
-    first_entry = idx_map[start]
-    last_entry = idx_map[end - 1]
-    selected = entries[first_entry:last_entry + 1]
-    # 検証: ※を除いた投影が現在の本文と完全一致すること
+    selected = entries[idx_map[s2]:idx_map[s2 + len(cur_joined) - 1] + 1]
     check = ''.join(ch for ch, _ in selected if ch != '※')
     if check != cur_joined:
         return None, '切り出し検証NG'
@@ -276,16 +312,23 @@ def restore_and_regroup(selected, spans, gaiji_chars, current_text):
         else:
             items.append((ch, sid, False))
     cur_lines = [ln for ln in current_text.split('\n') if ln.strip()]
+    cur_joined = ''.join(cur_lines)
+    if ''.join(ch for ch, _, _ in items) == cur_joined:
+        already = True   # 本文に外字が復元済み
+    elif ''.join(ch for ch, _, g in items if not g) == cur_joined:
+        already = False  # 本文から外字が抜けている（初回）
+    else:
+        return None, None, restored
     lines_items, new_lines = [], []
     pos = 0
     for cur_line in cur_lines:
-        need = len(cur_line)  # この行で消費すべき「外字でない文字」の数
+        need = len(cur_line)  # この行で消費すべき文字数
         line_items, buf, cur_span, span_buf = [], [], None, []
         new_chars = []
-        while pos < len(items) and (need > 0 or items[pos][2]):
+        while pos < len(items) and (need > 0 or (not already and items[pos][2])):
             ch, sid, is_gaiji = items[pos]
             pos += 1
-            if not is_gaiji:
+            if already or not is_gaiji:
                 need -= 1
             new_chars.append(ch)
             if sid is None:
@@ -350,34 +393,134 @@ def safe_kakasi_html(fragment):
     return ''.join(parts)
 
 
+def janome_tokens(text):
+    """[(表層, 読み(ひらがな) or None, 開始位置, 終了位置)]
+
+    Janome は空白（段落頭の全角スペースなど）をトークンとして出さないため、
+    表層の長さの累積では位置がずれる。原文中での出現位置で測る。
+    """
+    out, pos = [], 0
+    for tok in _tokenizer.tokenize(text):
+        surf = tok.surface
+        start = text.find(surf, pos)
+        if start < 0:
+            start = pos
+        reading = tok.reading
+        reading = kata_to_hira(reading) if reading and reading != '*' else None
+        out.append((surf, reading, start, start + len(surf)))
+        pos = start + len(surf)
+    return out
+
+
+def analyzer_ruby_html(fragment):
+    """形態素解析（Janome）の文脈推定でルビを振る。
+    読みが取れない漢字語だけ pykakasi に落とす。"""
+    parts, pos = [], 0
+    for surf, reading, s, e in janome_tokens(fragment):
+        if s > pos:
+            parts.append(html.escape(fragment[pos:s]))  # 空白などの隙間
+        if KANJI_RE.search(surf):
+            if reading:
+                parts.append(ruby_segment(surf, reading))
+            else:
+                parts.append(safe_kakasi_html(surf))
+        else:
+            parts.append(html.escape(surf))
+        pos = e
+    if pos < len(fragment):
+        parts.append(html.escape(fragment[pos:]))
+    out = ''.join(parts)
+    return out if _strip_ruby(out) == fragment else safe_kakasi_html(fragment)
+
+
+def _trim_affix_kana(base, reading):
+    """base の前後の仮名と一致する分を reading からも落とす（送り仮名除去）。"""
+    while base and reading and is_kana(base[-1]) and \
+            kata_to_hira(base[-1]) == reading[-1]:
+        base, reading = base[:-1], reading[:-1]
+    while base and reading and is_kana(base[0]) and \
+            kata_to_hira(base[0]) == reading[0]:
+        base, reading = base[1:], reading[1:]
+    return base, reading
+
+
+def derive_overrides(lines_items, work_dict):
+    """作品内辞書から「上書き辞書」を絞り込む。
+
+    注記のある出現箇所で、形態素解析が文脈の中でもその読みを外すかを測る。
+    解析が文脈で正しく読める語（例: 人 は助数詞の文脈では にん、それ以外は
+    ひと）は上書き不要として落とし、解析が系統的に外す作品固有の読み
+    （例: 『こころ』の私=わたくし）だけを上書きとして残す。
+    1字の漢字を全出現に強制するのは危険なので、採用条件を厳しくする。
+    """
+    occ = defaultdict(list)
+    plain_lines = []
+    for li, items in enumerate(lines_items):
+        plain, pos = [], 0
+        for item in items:
+            text = item[1]
+            if item[0] == 'r' and text in work_dict:
+                occ[text].append((li, pos, pos + len(text)))
+            plain.append(text)
+            pos += len(text)
+        plain_lines.append(''.join(plain))
+    token_cache = {}
+    overrides, dropped = {}, []
+    for base, reading in work_dict.items():
+        match = mismatch = 0
+        for li, s, e in occ.get(base, []):
+            if li not in token_cache:
+                token_cache[li] = janome_tokens(plain_lines[li])
+            toks = [t for t in token_cache[li] if t[2] < e and t[3] > s]
+            if not toks or toks[0][2] != s or toks[-1][3] != e:
+                continue  # 解析の境界と合わない箇所は測れない
+            if any(t[1] is None for t in toks):
+                mismatch += 1  # 解析が読めない語は上書きで救う
+                continue
+            got = ''.join(t[1] for t in toks)
+            _, got_t = _trim_affix_kana(base, got)
+            _, want_t = _trim_affix_kana(base, reading)
+            if got_t == want_t:
+                match += 1
+            else:
+                mismatch += 1
+        total = match + mismatch
+        kanji_len = len(KANJI_RE.findall(base))
+        if kanji_len == 1:
+            keep = total >= 5 and mismatch / total >= 0.9
+        else:
+            keep = total >= 2 and mismatch / total >= 0.8
+        if keep:
+            overrides[base] = reading
+        else:
+            dropped.append((base, reading, match, mismatch))
+    return overrides, dropped
+
+
 def fill_fragment(fragment, work_dict, by_first, gaiji_set=frozenset()):
     if not fragment:
         return ''
-    # 復元した外字は pykakasi が知らない字で、後ろの字を巻き込んで
-    # 消してしまうことがある。外字の位置で断片を割り、外字はそのまま出す
-    if gaiji_set and any(c in gaiji_set for c in fragment):
-        out, buf = [], []
-        for ch in fragment:
-            if ch in gaiji_set:
-                if buf:
-                    out.append(fill_fragment(''.join(buf), work_dict, by_first))
-                    buf = []
-                out.append(html.escape(ch))
-            else:
-                buf.append(ch)
-        if buf:
-            out.append(fill_fragment(''.join(buf), work_dict, by_first))
-        return ''.join(out)
+    # 外字を含む断片もそのまま扱う。解析が読めない字は
+    # analyzer_ruby_html 側のフォールバックで素通しになる。
+    # 上書きは形態素の境界に一致する出現にだけ適用する。
+    # 熟語の中（悪人 の 悪、一人称 の 一人 など）では解析に任せ、
+    # 語の境界をまたぐ漢字の隣接（その時私 は の 私）では上書きを効かせる。
+    boundaries = set()
+    for _, _, s, e in janome_tokens(fragment):
+        boundaries.add(s)
+        boundaries.add(e)
     out, buf, i = [], [], 0
     while i < len(fragment):
         matched = None
-        for base in by_first.get(fragment[i], ()):
-            if fragment.startswith(base, i):
-                matched = base
-                break
+        if i in boundaries:
+            for base in by_first.get(fragment[i], ()):
+                if fragment.startswith(base, i) and \
+                        i + len(base) in boundaries:
+                    matched = base
+                    break
         if matched:
             if buf:
-                out.append(safe_kakasi_html("".join(buf)))
+                out.append(analyzer_ruby_html("".join(buf)))
                 buf = []
             out.append(f'<ruby>{html.escape(matched)}<rt>'
                        f'{html.escape(work_dict[matched])}</rt></ruby>')
@@ -386,7 +529,7 @@ def fill_fragment(fragment, work_dict, by_first, gaiji_set=frozenset()):
             buf.append(fragment[i])
             i += 1
     if buf:
-        out.append(safe_kakasi_html("".join(buf)))
+        out.append(analyzer_ruby_html("".join(buf)))
     return ''.join(out)
 
 
@@ -451,11 +594,17 @@ def main():
             continue
         lines_items, new_lines, restored = restore_and_regroup(
             selected, spans, gaiji_chars, current)
+        if lines_items is None:
+            print(f'!! {slug}: 本文と原文の位置合わせに失敗しました')
+            continue
         if len(new_lines) != len([ln for ln in current.split('\n') if ln.strip()]):
             print(f'!! {slug}: 行数の検証NG')
             continue
         work_dict, conflicts = build_work_dict(lines_items)
-        html_out = build_html(lines_items, current, work_dict, set(gaiji_chars))
+        overrides, dropped = derive_overrides(lines_items, work_dict)
+        print(f'  上書き辞書: ' + '、'.join(
+            f'{b}={r}' for b, r in sorted(overrides.items()))[:600])
+        html_out = build_html(lines_items, current, overrides, set(gaiji_chars))
         got = [ln for ln in strip_ruby_html(html_out).split('\n') if ln.strip()]
         if got != new_lines:
             print(f'!! {slug}: ルビ除去後の本文が新しい本文と一致しません')
@@ -466,6 +615,7 @@ def main():
         dest.write_text(html_out, encoding='utf-8')
         uniq = sorted(set(restored))
         print(f"{slug}: ルビ {html_out.count('<ruby>')} 件 / 作品内辞書 {len(work_dict)} 語"
+              f" -> 上書き {len(overrides)} 語"
               f"（読みが割れて辞書外: {conflicts} 語） / 外字復元 {len(restored)} 字"
               f"{'（' + '・'.join(uniq) + '）' if uniq else ''} -> {dest.name}")
 

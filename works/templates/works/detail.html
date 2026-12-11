@@ -66,9 +66,10 @@
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
 <script>
-  /* 保存済みの表示設定（ルビ・縦書き）を、メインの処理より先に反映する。
+  /* 保存済みのルビ設定を、メインの処理より先に反映する。
      メイン処理（本文の分割など）が終わってから反映すると、開いた直後に
-     横書き→縦書きへ切り替わるチラつきが出るため、ここで先に当てる。 */
+     表示が切り替わるチラつきが出るため、ここで先に当てる。
+     縦書きは覚えず、開くたびに横書きから始める。 */
   (function () {
     var bodyEl = document.getElementById('reading-body');
     if (!bodyEl) return;
@@ -78,13 +79,7 @@
         var rb = document.getElementById('ruby-toggle');
         if (rb) rb.textContent = 'ルビを消す';
       }
-      if (localStorage.getItem('bungaku-vertical')) {
-        bodyEl.classList.add('vertical');
-        var vb = document.getElementById('vertical-toggle');
-        if (vb) vb.textContent = '📖 横書きに戻す';
-        var pg = document.getElementById('vertical-pager');
-        if (pg) { pg.classList.remove('d-none'); pg.classList.add('d-flex'); }
-      }
+      localStorage.removeItem('bungaku-vertical');
     } catch (e) {}
   })();
 </script>
@@ -194,18 +189,15 @@
     if (!step) return;
     bodyEl.scrollBy({ left: -dir * step, behavior: 'smooth' });
   }
+  /* 縦書きはページを開くたびに横書きから始める（設定は覚えない） */
   function applyVertical(on) {
     bodyEl.classList.toggle('vertical', on);
     vBtn.textContent = on ? '📖 横書きに戻す' : '📖 縦書きで読む';
     pager.classList.toggle('d-none', !on);
     pager.classList.toggle('d-flex', on);
-    try { localStorage.setItem('bungaku-vertical', on ? '1' : ''); } catch (e) {}
     bodyEl.scrollLeft = 0; bodyEl.scrollTop = 0;
     setTimeout(updatePager, 60);
   }
-  var savedV = '';
-  try { savedV = localStorage.getItem('bungaku-vertical') || ''; } catch (e) {}
-  if (savedV) applyVertical(true);
   vBtn.addEventListener('click', function () { applyVertical(!isVertical()); });
   document.getElementById('page-next').addEventListener('click', function () { goPage(1); });
   document.getElementById('page-prev').addEventListener('click', function () { goPage(-1); });
@@ -327,7 +319,14 @@
     }
     if (playing) return;
     var clone = document.getElementById('reading-body').cloneNode(true);
-    clone.querySelectorAll('rt').forEach(function (el) { el.remove(); });
+    /* 読み上げは、漢字ではなくルビの読み（青空文庫準拠）で発音させる。
+       例：『こころ』の「私」は端末の辞書だと「わたし」になるが、
+       ルビの「わたくし」をそのまま渡せば「わたくし」と読む。 */
+    clone.querySelectorAll('ruby').forEach(function (rb) {
+      var rt = rb.querySelector('rt');
+      var reading = rt ? rt.textContent : '';
+      rb.replaceWith(document.createTextNode(reading || rb.textContent));
+    });
     var raw = clone.innerText;
     chunks = makeChunks(raw);
     index = 0;
