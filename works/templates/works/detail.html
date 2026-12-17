@@ -201,20 +201,115 @@
     setTimeout(updatePager, 60);
   }
   vBtn.addEventListener('click', function () { applyVertical(!isVertical()); });
-  /* 原稿用紙モード（縦書き＋マス目） */
+  /* 原稿用紙モード（本格版）：1文字ずつマスに入れる。
+     元の本文は壊さず .genkou-src に包んで隠し、マス入りの表示
+     .genkou-view を別に作って切り替える（付箋・しおり・読み上げは元のまま）。
+     一度作ったら再利用する。長い作品（吾輩は猫である等）は分割して作り、
+     画面が固まらないようにする。 */
   var gBtn = document.getElementById('genkou-toggle');
+  var genkouView = null;      /* 完成したマス入り表示（再利用） */
+  var genkouBuilding = false;
   function syncGenkou() {
     gBtn.textContent = bodyEl.classList.contains('genkou')
       ? '🗒 原稿用紙をやめる' : '🗒 原稿用紙で読む';
   }
+  function makeCell(text, reading) {
+    var cell = document.createElement('span');
+    cell.className = 'gcell';
+    if (reading) {
+      var rb = document.createElement('ruby');
+      rb.appendChild(document.createTextNode(text));
+      var rt = document.createElement('rt');
+      rt.textContent = reading;
+      rb.appendChild(rt);
+      cell.appendChild(rb);
+    } else {
+      cell.textContent = text;
+    }
+    return cell;
+  }
+  /* ノードを「1文字＝1マス」に変換して frag に入れる */
+  function genkouNode(node, frag) {
+    if (node.nodeType === 3) {
+      Array.prototype.forEach.call(node.textContent, function (ch) {
+        if (ch === '\n' || ch === '\r' || ch === '\t') return;
+        frag.appendChild(makeCell(ch, null));
+      });
+      return;
+    }
+    if (node.nodeName === 'BR') { frag.appendChild(document.createElement('br')); return; }
+    if (node.nodeName === 'RUBY') {
+      var base = '', reading = '';
+      Array.prototype.forEach.call(node.childNodes, function (c) {
+        if (c.nodeName === 'RT') reading += c.textContent;
+        else if (c.nodeName !== 'RP') base += c.textContent;
+      });
+      var chars = Array.prototype.slice.call(base);
+      chars.forEach(function (ch, i) {
+        /* 読みを漢字の数で割り振る（例：親譲/おやゆず → 親:おや 譲:ゆず） */
+        var from = Math.round(i * reading.length / chars.length);
+        var to = Math.round((i + 1) * reading.length / chars.length);
+        frag.appendChild(makeCell(ch, reading.slice(from, to) || null));
+      });
+      return;
+    }
+    /* span.unit など：器はそのまま複製し、中身だけマス化する */
+    var clone = node.cloneNode(false);
+    Array.prototype.forEach.call(node.childNodes, function (c) { genkouNode(c, clone); });
+    frag.appendChild(clone);
+  }
+  function buildGenkou(done) {
+    /* 元の本文を .genkou-src に包む（ノード自体は移すだけなので参照は生きる） */
+    var src = bodyEl.querySelector('.genkou-src');
+    if (!src) {
+      src = document.createElement('div');
+      src.className = 'genkou-src';
+      while (bodyEl.firstChild) src.appendChild(bodyEl.firstChild);
+      bodyEl.appendChild(src);
+    }
+    var view = document.createElement('div');
+    view.className = 'genkou-view';
+    var paras = Array.prototype.slice.call(src.children);
+    var i = 0;
+    genkouBuilding = true;
+    gBtn.disabled = true;
+    (function step() {
+      var start = Date.now();
+      /* 1回あたり約40msまで作って、残りは次のタイミングに回す */
+      while (i < paras.length && Date.now() - start < 40) {
+        var frag = document.createDocumentFragment();
+        genkouNode(paras[i], frag);
+        view.appendChild(frag);
+        i++;
+      }
+      if (i < paras.length) {
+        gBtn.textContent = '🗒 原稿用紙を準備中… ' +
+          Math.round(i / paras.length * 100) + '%';
+        setTimeout(step, 0);
+        return;
+      }
+      genkouBuilding = false;
+      gBtn.disabled = false;
+      genkouView = view;
+      bodyEl.appendChild(view);
+      done();
+    })();
+  }
+  function showGenkou() {
+    if (!isVertical()) applyVertical(true);
+    bodyEl.classList.add('genkou'); syncGenkou();
+    bodyEl.scrollLeft = 0;
+    setTimeout(updatePager, 60);
+  }
   gBtn.addEventListener('click', function () {
+    if (genkouBuilding) return;
     if (bodyEl.classList.contains('genkou')) {
       bodyEl.classList.remove('genkou'); syncGenkou();
-    } else {
-      if (!isVertical()) applyVertical(true);
-      bodyEl.classList.add('genkou'); syncGenkou();
-      bodyEl.scrollLeft = 0;
       setTimeout(updatePager, 60);
+    } else if (genkouView) {
+      showGenkou();
+    } else {
+      buildGenkou(showGenkou);
     }
   });
   document.getElementById('page-next').addEventListener('click', function () { goPage(1); });
@@ -337,6 +432,9 @@
     }
     if (playing) return;
     var clone = document.getElementById('reading-body').cloneNode(true);
+    /* 原稿用紙表示が作られていたら、元の本文だけを読む（二重読み防止） */
+    var gv = clone.querySelector('.genkou-view');
+    if (gv) gv.remove();
     /* 読み上げは、漢字ではなくルビの読み（青空文庫準拠）で発音させる。
        例：『こころ』の「私」は端末の辞書だと「わたし」になるが、
        ルビの「わたくし」をそのまま渡せば「わたくし」と読む。 */
@@ -445,6 +543,11 @@
   if (jumpBtn && bookmarkIdx !== null) {
     jumpBtn.addEventListener('click', function () {
       var target = units[bookmarkIdx];
+      /* 原稿用紙表示中は、マス入りの方にある同じ段落へ飛ぶ */
+      if (bodyEl.classList.contains('genkou')) {
+        target = bodyEl.querySelector(
+          '.genkou-view .unit[data-idx="' + bookmarkIdx + '"]') || target;
+      }
       if (!target) return;
       target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
       target.classList.remove('flash');
@@ -460,10 +563,13 @@
     if (bodyEl.classList.contains('vertical')) {
       var crect = bodyEl.getBoundingClientRect();
       var best = null, bestRight = -Infinity;
-      for (i = 0; i < units.length; i++) {
-        r = units[i].getBoundingClientRect();
+      /* 原稿用紙表示中は、マス入りの段落の位置で判定する */
+      var pool = bodyEl.classList.contains('genkou')
+        ? bodyEl.querySelectorAll('.genkou-view .unit') : units;
+      for (i = 0; i < pool.length; i++) {
+        r = pool[i].getBoundingClientRect();
         if (r.right > crect.left + 4 && r.left < crect.right - 4 && r.bottom > crect.top && r.top < crect.bottom) {
-          if (r.right > bestRight) { bestRight = r.right; best = i; }
+          if (r.right > bestRight) { bestRight = r.right; best = parseInt(pool[i].dataset.idx, 10); }
         }
       }
       return best;

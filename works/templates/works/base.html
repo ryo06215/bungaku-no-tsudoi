@@ -34,28 +34,32 @@
       padding: 0.5em 0.2em; border-top: 1px solid #e7dfcd; border-bottom: 1px solid #e7dfcd;
       scroll-behavior: smooth; }
     .reading.vertical p { margin-bottom: 0; margin-left: 1.4em; }
-    /* 原稿用紙モード：縦書き＋マス目の罫線。1文字ずつマスに入る間隔にする */
+    /* 原稿用紙モード（本格版）：背景に罫線を描くのではなく、
+       1文字ずつ罫線付きのマス（.gcell）に入れる。表示はJSが
+       .genkou-view として別に作り、元の本文（.genkou-src）と切り替える。
+       マスの横幅（block-size）＝列の送り幅（line-height）にそろえる。 */
     .reading.vertical.genkou {
       background-color: #fffdf4;
-      background-image:
-        linear-gradient(90deg, rgba(90,140,110,.35) 1px, transparent 1px),
-        linear-gradient(180deg, rgba(90,140,110,.35) 1px, transparent 1px);
-      background-size: 2em 1.5em;
-      background-attachment: local;
-      background-position: right 0 top 0.25em;
-      line-height: 2em; letter-spacing: 0.5em;
+      line-height: 1.7em; letter-spacing: 0;
       text-orientation: upright;
-      padding: 0.25em 0 0.25em 0.5em;
+      padding: 0.5em;
     }
-    .reading.vertical.genkou rt { font-size: 0.42em; letter-spacing: 0; }
+    .reading.vertical.genkou p { margin-left: 1.7em; }
+    .genkou-view { display: none; }
+    .reading.vertical.genkou .genkou-view { display: block; }
+    .reading.vertical.genkou .genkou-src { display: none; }
+    .gcell {
+      display: inline-flex; align-items: center; justify-content: center;
+      inline-size: 1.5em; block-size: 1.7em; box-sizing: border-box;
+      border: 1px solid rgba(90, 140, 110, 0.45);
+      line-height: 1; letter-spacing: 0; vertical-align: top;
     }
-    html.dark .reading.vertical.genkou {
-      background-color: #000;
-      background-image:
-        linear-gradient(90deg, rgba(255,255,255,.22) 1px, transparent 1px),
-        linear-gradient(180deg, rgba(255,255,255,.22) 1px, transparent 1px);
-      background-size: 2em 1.5em;
-    }
+    /* ふりがなは漢字の左隣の細い列に（縦書きでは under が左側） */
+    .gcell ruby { ruby-position: under; -webkit-ruby-position: after; }
+    .gcell rt { font-size: 0.4em; letter-spacing: 0; color: #7a7260; }
+    html.dark .reading.vertical.genkou { background-color: #000; }
+    html.dark .gcell { border-color: rgba(255, 255, 255, 0.28); }
+    html.dark .gcell rt { color: #c9c2ae; }
     /* ルビOFF（漢字だけの本文）。読みに自信がある人向け */
     .reading.no-ruby rt { display: none; }
     /* 付箋が付いた段落は、うすい黄色でそっと色づける */
