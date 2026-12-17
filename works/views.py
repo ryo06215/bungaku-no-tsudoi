@@ -303,3 +303,16 @@ def delete_impression(request, pk):
     slug = impression.work_slug
     impression.delete()
     return redirect('detail', slug=slug)
+
+
+def service_worker(request):
+    """Service Workerをルート（/sw.js）で配信する。
+    静的ファイル（/static/）から配信するとスコープが /static/ に
+    限られてしまうため、ビュー経由でルートスコープにする。"""
+    from django.http import HttpResponse
+    from django.template.loader import render_to_string
+    body = render_to_string('works/sw.js', {}, request=request)
+    res = HttpResponse(body, content_type='application/javascript')
+    res['Service-Worker-Allowed'] = '/'
+    res['Cache-Control'] = 'no-cache'
+    return res
