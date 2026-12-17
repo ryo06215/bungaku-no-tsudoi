@@ -32,6 +32,7 @@
 <div class="d-flex flex-wrap justify-content-end gap-2 mb-2">
   <button type="button" id="ruby-toggle" class="btn btn-outline-dark btn-sm">ルビをつける</button>
   <button type="button" id="vertical-toggle" class="btn btn-outline-dark btn-sm">📖 縦書きで読む</button>
+  <button type="button" id="genkou-toggle" class="btn btn-outline-dark btn-sm">🗒 原稿用紙で読む</button>
   {% if user.is_authenticated %}
   <button type="button" id="fusen-toggle" class="btn btn-outline-dark btn-sm">🏷 付箋モード</button>
   <form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form" class="d-inline">
@@ -62,7 +63,7 @@
 {% if user.is_authenticated %}
 <p id="fusen-help" class="text-muted small d-none text-end mb-2">付箋モード中：気になった段落をクリックすると、そこに付箋を付けられます。</p>
 {% endif %}
-<div class="reading no-ruby" id="reading-body">
+<div class="reading no-ruby work-{{ work.slug }}" id="reading-body">
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
 <script>
@@ -192,6 +193,7 @@
   /* 縦書きはページを開くたびに横書きから始める（設定は覚えない） */
   function applyVertical(on) {
     bodyEl.classList.toggle('vertical', on);
+    if (!on) { bodyEl.classList.remove('genkou'); syncGenkou(); }
     vBtn.textContent = on ? '📖 横書きに戻す' : '📖 縦書きで読む';
     pager.classList.toggle('d-none', !on);
     pager.classList.toggle('d-flex', on);
@@ -199,6 +201,22 @@
     setTimeout(updatePager, 60);
   }
   vBtn.addEventListener('click', function () { applyVertical(!isVertical()); });
+  /* 原稿用紙モード（縦書き＋マス目） */
+  var gBtn = document.getElementById('genkou-toggle');
+  function syncGenkou() {
+    gBtn.textContent = bodyEl.classList.contains('genkou')
+      ? '🗒 原稿用紙をやめる' : '🗒 原稿用紙で読む';
+  }
+  gBtn.addEventListener('click', function () {
+    if (bodyEl.classList.contains('genkou')) {
+      bodyEl.classList.remove('genkou'); syncGenkou();
+    } else {
+      if (!isVertical()) applyVertical(true);
+      bodyEl.classList.add('genkou'); syncGenkou();
+      bodyEl.scrollLeft = 0;
+      setTimeout(updatePager, 60);
+    }
+  });
   document.getElementById('page-next').addEventListener('click', function () { goPage(1); });
   document.getElementById('page-prev').addEventListener('click', function () { goPage(-1); });
   var pagerTick = false;
