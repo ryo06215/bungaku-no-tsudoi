@@ -38,8 +38,9 @@
     .reading.vertical.genkou {
       background-color: #fffdf4;
       background-image:
-        repeating-linear-gradient(90deg, rgba(90, 140, 110, 0.35) 0 1px, transparent 1px 2em),
-        repeating-linear-gradient(180deg, rgba(90, 140, 110, 0.35) 0 1px, transparent 1px 1.5em);
+        linear-gradient(90deg, rgba(90,140,110,.35) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(90,140,110,.35) 1px, transparent 1px);
+      background-size: 2em 1.5em;
       background-attachment: local;
       background-position: right 0 top 0.25em;
       line-height: 2em; letter-spacing: 0.5em;
@@ -51,8 +52,9 @@
     html.dark .reading.vertical.genkou {
       background-color: #000;
       background-image:
-        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 1px, transparent 1px 2em),
-        repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0 1px, transparent 1px 1.5em);
+        linear-gradient(90deg, rgba(255,255,255,.22) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(255,255,255,.22) 1px, transparent 1px);
+      background-size: 2em 1.5em;
     }
     /* ルビOFF（漢字だけの本文）。読みに自信がある人向け */
     .reading.no-ruby rt { display: none; }
