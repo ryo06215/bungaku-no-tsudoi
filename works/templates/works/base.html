@@ -39,17 +39,20 @@
       background-color: #fffdf4;
       background-image:
         repeating-linear-gradient(90deg, rgba(90, 140, 110, 0.35) 0 1px, transparent 1px 2em),
-        repeating-linear-gradient(180deg, rgba(90, 140, 110, 0.35) 0 1px, transparent 1px 1.55em);
+        repeating-linear-gradient(180deg, rgba(90, 140, 110, 0.35) 0 1px, transparent 1px 1.5em);
       background-attachment: local;
-      line-height: 2em; letter-spacing: 0.55em;
+      background-position: right 0 top 0.25em;
+      line-height: 2em; letter-spacing: 0.5em;
       text-orientation: upright;
-      padding: 0.8em 0.6em;
+      padding: 0.25em 0 0.25em 0.5em;
+    }
+    .reading.vertical.genkou rt { font-size: 0.42em; letter-spacing: 0; }
     }
     html.dark .reading.vertical.genkou {
       background-color: #000;
       background-image:
         repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.22) 0 1px, transparent 1px 2em),
-        repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0 1px, transparent 1px 1.55em);
+        repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0 1px, transparent 1px 1.5em);
     }
     /* ルビOFF（漢字だけの本文）。読みに自信がある人向け */
     .reading.no-ruby rt { display: none; }
