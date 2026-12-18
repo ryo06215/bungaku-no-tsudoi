@@ -5,6 +5,8 @@ from . import views
 urlpatterns = [
     path('', views.index, name='index'),
     path('sw.js', views.service_worker, name='service_worker'),
+    path('robots.txt', views.robots_txt, name='robots_txt'),
+    path('sitemap.xml', views.sitemap_xml, name='sitemap_xml'),
     path('works/<slug:slug>/', views.detail, name='detail'),
     path('works/<slug:slug>/room/', views.room, name='room'),
     path('impressions/', views.impressions_index, name='impressions'),

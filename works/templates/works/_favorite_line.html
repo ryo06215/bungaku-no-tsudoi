@@ -1,0 +1,6 @@
+{% if impression.favorite_line %}
+<blockquote class="favorite-line">
+  <span class="favorite-line-label">良かった一文</span>
+  <span class="favorite-line-text">「{{ impression.favorite_line|linebreaksbr }}」</span>
+</blockquote>
+{% endif %}

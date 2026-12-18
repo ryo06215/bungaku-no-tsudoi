@@ -1,6 +1,8 @@
 {% extends 'works/base.html' %}
 
-{% block title %}みんなの感想 | ゆるり文庫{% endblock %}
+{% block title %}みんなの感想｜ゆるり文庫{% endblock %}
+{% block meta_description %}ゆるり文庫の全作品の感想を新しい順に紹介。近代文学の名作を読んだ人の感想と、心に残った一文が見られます。{% endblock %}
+{% block og_title %}みんなの感想｜ゆるり文庫{% endblock %}
 
 {% block content %}
 <h1 class="h4 mb-1">みんなの感想</h1>
@@ -14,6 +16,7 @@
         <a href="{% url 'detail' impression.work_slug %}">『{{ impression.work_title_ruby|safe }}』</a>
         <span class="text-muted small ms-1">{{ impression.author.username }} さん ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}</span>
       </p>
+      {% include 'works/_favorite_line.html' %}
       <p class="mb-0">{{ impression.body|linebreaksbr }}</p>
     </div>
   </div>

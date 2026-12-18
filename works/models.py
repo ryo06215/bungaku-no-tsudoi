@@ -13,6 +13,10 @@ class Impression(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name='投稿者'
     )
     body = models.TextField('感想', max_length=1000)
+    # 心に残った「良かった一文」。任意入力で、空の感想は従来通り表示する。
+    favorite_line = models.CharField(
+        '良かった一文', max_length=200, blank=True, default=''
+    )
     created_at = models.DateTimeField('投稿日時', auto_now_add=True)
 
     class Meta:

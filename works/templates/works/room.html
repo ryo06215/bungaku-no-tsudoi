@@ -1,6 +1,8 @@
 {% extends 'works/base.html' %}
 
-{% block title %}『{{ work.title }}』の通話ルーム | ゆるり文庫{% endblock %}
+{% block title %}『{{ work.title }}』の通話ルーム｜ゆるり文庫{% endblock %}
+{% block meta_description %}{{ work.author }}『{{ work.title }}』を読んだ人と、顔出しなしで声で語り合える通話ルーム。{% endblock %}
+{% block og_title %}『{{ work.title }}』の通話ルーム｜ゆるり文庫{% endblock %}
 
 {% block content %}
 <p><a href="{% url 'detail' work.slug %}">&larr; 『{{ work.title }}』の本文へ戻る</a></p>
@@ -75,6 +77,7 @@
   {% for impression in impressions %}
   <div class="card mb-2">
     <div class="card-body">
+      {% include 'works/_favorite_line.html' %}
       <p class="card-text">{{ impression.body|linebreaksbr }}</p>
       <p class="card-text text-muted small mb-0">
         {{ impression.author.username }} ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}

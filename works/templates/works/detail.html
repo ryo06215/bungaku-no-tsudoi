@@ -1,6 +1,13 @@
 {% extends 'works/base.html' %}
 
-{% block title %}『{{ work.title }}』 | ゆるり文庫{% endblock %}
+{% block title %}『{{ work.title }}』{{ work.author }}｜ゆるり文庫{% endblock %}
+{% block meta_description %}{{ work.author }}『{{ work.title }}』を無料で読める。{{ work.summary }} 全ての漢字にルビ付きで、感想や音声通話で語り合える、ゆるり文庫。{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_title %}『{{ work.title }}』{{ work.author }}｜ゆるり文庫{% endblock %}
+{% block og_description %}{{ work.summary }} 全ての漢字にルビ付きで無料で読めて、感想や音声通話で語り合える。{% endblock %}
+{% block twitter_title %}『{{ work.title }}』{{ work.author }}｜ゆるり文庫{% endblock %}
+{% block twitter_description %}{{ work.summary }}{% endblock %}
+{% block structured_data %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"Book","name":"{{ work.title|escapejs }}","author":{"@type":"Person","name":"{{ work.author|escapejs }}"},"inLanguage":"ja","url":"https://ryo06215.pythonanywhere.com/works/{{ work.slug }}/"}</script>{% endblock %}
 
 {% block content %}
 <p><a href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
@@ -657,6 +664,7 @@
   {% for impression in impressions %}
   <div class="card mb-2">
     <div class="card-body">
+      {% include 'works/_favorite_line.html' %}
       <p class="card-text">{{ impression.body|linebreaksbr }}</p>
       <p class="card-text text-muted small mb-0">
         {{ impression.author.username }} ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}
@@ -681,8 +689,50 @@
   {{ form.body.label_tag }}
   {{ form.body }}
   {% if form.body.errors %}<div class="text-danger small">{{ form.body.errors }}</div>{% endif %}
+  <div class="mt-2">
+    {{ form.favorite_line.label_tag }}
+    {{ form.favorite_line }}
+    {% if form.favorite_line.errors %}<div class="text-danger small">{{ form.favorite_line.errors }}</div>{% endif %}
+    {% if fusens %}
+    <details class="fusen-quote-picker" id="fusen-quote-picker">
+      <summary>🏷 付箋から選ぶ（{{ fusens|length }}件）</summary>
+      <p class="text-muted small mt-2 mb-0">自分の付箋を付けた文から選ぶと、上の欄に自動で入ります。入れたあとも書き直せます。</p>
+      <div class="fusen-quote-list">
+        {% for fusen in fusens %}
+        {% if fusen.quote %}
+        <button type="button" class="fusen-quote-choice" data-quote="{{ fusen.quote }}">
+          📌 {{ fusen.quote }}
+          {% if fusen.memo %}<span class="fusen-quote-memo">メモ：{{ fusen.memo }}</span>{% endif %}
+        </button>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
   <button type="submit" class="btn btn-dark mt-2">感想を投稿する</button>
 </form>
+{% if fusens %}
+<script>
+(function () {
+  /* 付箋から選んだ文を「良かった一文」欄へ入れる（あとは自由に編集できる） */
+  var input = document.getElementById('id_favorite_line');
+  var picker = document.getElementById('fusen-quote-picker');
+  if (!input || !picker) return;
+  picker.querySelectorAll('.fusen-quote-choice').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      input.value = btn.dataset.quote || '';
+      picker.querySelectorAll('.fusen-quote-choice').forEach(function (b) {
+        b.classList.toggle('selected', b === btn);
+      });
+      picker.removeAttribute('open');
+      input.focus();
+      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+})();
+</script>
+{% endif %}
 {% else %}
 <div class="alert alert-light border mt-3">
   <a href="{% url 'login' %}">ログインすると感想を書けます</a>。感想を読むだけなら、ログインは不要です。

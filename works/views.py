@@ -1,5 +1,6 @@
 import csv
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
@@ -8,7 +9,7 @@ from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -131,8 +132,11 @@ def detail(request, slug):
         for fusen in fusens:
             if 0 <= fusen.line_index < len(paragraphs):
                 fusen.excerpt = paragraphs[fusen.line_index][:60]
+                # 感想の「良かった一文」にそのまま入れられる形（200字以内）。
+                fusen.quote = quote_from_paragraph(paragraphs[fusen.line_index])
             else:
                 fusen.excerpt = ''
+                fusen.quote = ''
         # しおり（自分のものが1つだけ）。冒頭も添えて「続きから読む」の目印にする。
         bookmark = Bookmark.objects.filter(user=request.user, work_slug=slug).first()
         if bookmark is not None:
@@ -151,6 +155,32 @@ def detail(request, slug):
         'bookmark': bookmark,
         'jitsi_room_url': jitsi_room_url(slug, work['title']),
     })
+
+
+def quote_from_paragraph(paragraph, limit=200):
+    """付箋を付けた段落から、感想の「良かった一文」（200字まで）に入る
+    形を取り出す。段落が短ければそのまま。長い場合は文の区切り
+    （。！？など）で切って、入る範囲でできるだけ多く残す。
+    最初の一文だけで200字を超える場合は、読点など自然な位置で切って
+    「…」を付ける。"""
+    text = paragraph.strip()
+    if len(text) <= limit:
+        return text
+    # 文末記号と、それに続く閉じ括弧・引用符までを一文として分ける。
+    sentences = re.findall(r'[^。！？…]+[。！？…]+[」』）】]*|[^。！？…]+$', text)
+    quote = ''
+    for sentence in sentences:
+        if len(quote) + len(sentence) > limit:
+            break
+        quote += sentence
+    if quote:
+        return quote
+    # 最初の一文が長すぎる場合：200字以内で最後の読点・区切りで切る。
+    head = text[:limit - 1]
+    cut = max(head.rfind(mark) for mark in '、，・：；')
+    if cut >= limit // 2:
+        head = head[:cut + 1]
+    return head + '…'
 
 
 def split_paragraphs(body):
@@ -377,3 +407,37 @@ def service_worker(request):
     res['Service-Worker-Allowed'] = '/'
     res['Cache-Control'] = 'no-cache'
     return res
+
+
+SITE_URL = 'https://ryo06215.pythonanywhere.com'
+
+
+def robots_txt(request):
+    """検索エンジン向けの案内。サイトマップの場所を伝える。"""
+    lines = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /mypage/',
+        'Disallow: /accounts/',
+        'Disallow: /signup/',
+        '',
+        f'Sitemap: {SITE_URL}/sitemap.xml',
+        '',
+    ]
+    return HttpResponse('\n'.join(lines), content_type='text/plain; charset=utf-8')
+
+
+def sitemap_xml(request):
+    """主要ページのサイトマップ（トップ・作品10ページ・感想・通話）。"""
+    from xml.sax.saxutils import escape
+    urls = [('/', '1.0'), ('/impressions/', '0.8'), ('/rooms/', '0.8')]
+    urls += [(f"/works/{w['slug']}/", '0.9') for w in load_works()]
+    body = ['<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for path, priority in urls:
+        body.append('  <url>')
+        body.append(f'    <loc>{escape(SITE_URL + path)}</loc>')
+        body.append(f'    <priority>{priority}</priority>')
+        body.append('  </url>')
+    body.append('</urlset>')
+    return HttpResponse('\n'.join(body), content_type='application/xml; charset=utf-8')
