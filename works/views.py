@@ -280,6 +280,48 @@ def room(request, slug):
     })
 
 
+def attach_work_titles(items):
+    """感想・しおり等の work_slug から作品名（ルビ付き）を引けるようにする。"""
+    works_by_slug = {w['slug']: w for w in load_works()}
+    for item in items:
+        work = works_by_slug.get(item.work_slug)
+        item.work_title = work['title'] if work else item.work_slug
+        item.work_title_ruby = work['title_ruby'] if work else item.work_slug
+    return items
+
+
+def impressions_index(request):
+    """全作品の感想一覧ページ（アプリのタブバー「感想」から開く）。
+    新しい順に並べ、作品ページへのリンクを付ける。ログイン不要。"""
+    impressions = attach_work_titles(
+        list(Impression.objects.select_related('author')[:100])
+    )
+    return render(request, 'works/impressions.html', {
+        'impressions': impressions,
+    })
+
+
+def mypage(request):
+    """マイページ（アプリのタブバーから開く）。
+    ログイン中は名前・自分の感想・しおりのある作品とログアウトを表示し、
+    未ログインならログイン／新規登録への案内を出す。
+    Webブラウザから開いても通常ページとして成立する。"""
+    my_impressions = []
+    my_bookmarks = []
+    if request.user.is_authenticated:
+        my_impressions = attach_work_titles(
+            list(Impression.objects.filter(author=request.user)[:50])
+        )
+        my_bookmarks = attach_work_titles(
+            list(Bookmark.objects.filter(user=request.user)
+                 .order_by('-updated_at'))
+        )
+    return render(request, 'works/mypage.html', {
+        'my_impressions': my_impressions,
+        'my_bookmarks': my_bookmarks,
+    })
+
+
 def signup(request):
     """ユーザー登録（サインアップ）。登録が終わったらそのままログインする。"""
     if request.method == 'POST':

@@ -1,0 +1,25 @@
+{% extends 'works/base.html' %}
+
+{% block title %}みんなの感想 | ゆるり文庫{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-1">みんなの感想</h1>
+<p class="text-muted small mb-3">全作品の感想を新しい順に並べています。作品名を押すと、その作品のページへ行けます。</p>
+
+{% if impressions %}
+  {% for impression in impressions %}
+  <div class="card mb-2">
+    <div class="card-body py-2">
+      <p class="mb-1">
+        <a href="{% url 'detail' impression.work_slug %}">『{{ impression.work_title_ruby|safe }}』</a>
+        <span class="text-muted small ms-1">{{ impression.author.username }} さん ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}</span>
+      </p>
+      <p class="mb-0">{{ impression.body|linebreaksbr }}</p>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+  <p class="text-muted">まだ感想はありません。作品を読んで、最初の感想を書いてみませんか。</p>
+  <p><a href="{% url 'index' %}" class="btn btn-dark btn-sm">作品を探す</a></p>
+{% endif %}
+{% endblock %}
