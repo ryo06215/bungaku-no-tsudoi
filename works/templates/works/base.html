@@ -189,7 +189,16 @@
        発表UIモックの世界観：藍色 #1a2836 ＋ 金 #c9a227 ＋ 生成り #faf7f0
        ============================================================ */
     /* タイトル画面とタブバーは、アプリ起動時以外は存在しないのと同じ */
-    #title-screen, #app-tabbar, .app-only { display: none; }
+    #title-screen, #app-tabbar, .app-only, #app-progress { display: none; }
+    /* ページ遷移中だけ画面上部に出る細い金のバー。
+       タブを押した瞬間に出して「読み込んでいる」ことを伝える */
+    html.app-mode #app-progress {
+      display: block; position: fixed; top: 0; left: 0; right: 0; height: 3px;
+      z-index: 2100; pointer-events: none; opacity: 0;
+      background: linear-gradient(90deg, #c9a227, #ecd27a);
+      transform: scaleX(0); transform-origin: left center;
+    }
+    html.app-mode #app-progress.loading { opacity: 1; }
     @media (display-mode: standalone) {
       /* JS判定が間に合わない一瞬でもタブバー分の余白を確保する */
       body { padding-bottom: calc(4.2rem + env(safe-area-inset-bottom)); }
@@ -256,9 +265,19 @@
       gap: 0.1rem; padding: 0.5rem 0 0.45rem; color: rgba(242, 236, 220, 0.72);
       text-decoration: none; font-size: 0.72rem; letter-spacing: 0.12em;
       background: none; border: none; font-family: inherit; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+      transition: color 0.12s ease;
     }
-    #app-tabbar .tab-item .tab-icon { font-size: 1.15rem; line-height: 1.2; }
+    #app-tabbar .tab-item .tab-icon {
+      font-size: 1.15rem; line-height: 1.2; transition: transform 0.12s ease;
+    }
     #app-tabbar .tab-item.active { color: #c9a227; }
+    /* 押した瞬間の反応：指が触れた時点で金色＋アイコンが少し大きくなる */
+    #app-tabbar .tab-item:active, #app-tabbar .tab-item.tab-pending { color: #c9a227; }
+    #app-tabbar .tab-item:active .tab-icon,
+    #app-tabbar .tab-item.tab-pending .tab-icon { transform: scale(1.18); }
+    /* 遷移中は他のタブを薄くして、二重タップできないことを見せる */
+    #app-tabbar.navigating .tab-item:not(.tab-pending) { opacity: 0.45; }
 
     /* タイトル画面：夜空に10作品の一文が縦に浮かぶ（発表UIモック準拠） */
     html.show-title #title-screen {
@@ -383,6 +402,9 @@
     <div class="title-start">タップでスタート</div>
   </div>
 
+  {# ページ遷移中だけ上部に出る細い金のバー（アプリ起動時のみ） #}
+  <div id="app-progress" aria-hidden="true"></div>
+
   {# ホーム画面アプリ起動時だけ出る下部タブバー。移動用のみで、ログアウトはマイページ内 #}
   <nav id="app-tabbar" aria-label="アプリメニュー">
     <a href="{% url 'index' %}" class="tab-item" data-tab-path="/" data-tab-prefix="/works/">
@@ -430,6 +452,80 @@
             (inRoom && path === '/rooms/') ||
             (!inRoom && prefix && location.pathname.indexOf(prefix) === 0)) {
           tab.classList.add('active');
+        }
+      });
+
+      /* ---- タブを押した瞬間の反応と、先読み（プリフェッチ） ----
+         遷移が終わるまでの間、押したタブを金色にして上部に細いバーを出し、
+         「読み込んでいる」ことがすぐ分かるようにする。 */
+      var tabbar = document.getElementById('app-tabbar');
+      var progress = document.getElementById('app-progress');
+      var navigating = false;
+      var prefetched = {};
+
+      function prefetch(url) {
+        if (!url || url === location.pathname || prefetched[url]) return;
+        prefetched[url] = true;
+        var link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.href = url;
+        link.as = 'document';
+        document.head.appendChild(link);
+      }
+      /* 画面が落ち着いた頃に、他のタブのページをそっと先読みしておく。
+         本文はネットワーク優先のまま（古い内容は出さない）で、
+         先読み分が使えれば遷移が速くなる。 */
+      function prefetchTabs() {
+        tabs.forEach(function (tab) { prefetch(tab.getAttribute('data-tab-path')); });
+      }
+      if ('requestIdleCallback' in window) {
+        requestIdleCallback(prefetchTabs, { timeout: 2500 });
+      } else {
+        setTimeout(prefetchTabs, 1200);
+      }
+
+      function startProgress() {
+        if (!progress) return;
+        progress.classList.add('loading');
+        progress.style.transition = 'none';
+        progress.style.transform = 'scaleX(0.08)';
+        /* 実際の完了までは分からないので、90%手前までゆっくり伸ばす */
+        requestAnimationFrame(function () {
+          progress.style.transition = 'transform 2.4s cubic-bezier(0.1, 0.6, 0.2, 1)';
+          progress.style.transform = 'scaleX(0.9)';
+        });
+      }
+
+      tabs.forEach(function (tab) {
+        var url = tab.getAttribute('data-tab-path');
+        /* 指が触れた時点で先読みを始める（クリックより少し早い） */
+        tab.addEventListener('pointerdown', function () { prefetch(url); }, { passive: true });
+        tab.addEventListener('touchstart', function () { prefetch(url); }, { passive: true });
+        tab.addEventListener('click', function (event) {
+          if (navigating) { event.preventDefault(); return; } /* 二重タップ防止 */
+          if (url === location.pathname) {
+            /* いまいるタブを押したら再読み込みせず一番上へ */
+            event.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+          navigating = true;
+          tabs.forEach(function (t) { t.classList.remove('active'); });
+          tab.classList.add('active', 'tab-pending');
+          if (tabbar) tabbar.classList.add('navigating');
+          startProgress();
+          /* 遷移はそのままブラウザに任せる（href の通常遷移） */
+        });
+      });
+      /* 戻る操作でこのページに戻ってきたら、反応表示を元に戻す */
+      window.addEventListener('pageshow', function () {
+        navigating = false;
+        if (tabbar) tabbar.classList.remove('navigating');
+        tabs.forEach(function (t) { t.classList.remove('tab-pending'); });
+        if (progress) {
+          progress.classList.remove('loading');
+          progress.style.transition = 'none';
+          progress.style.transform = 'scaleX(0)';
         }
       });
 

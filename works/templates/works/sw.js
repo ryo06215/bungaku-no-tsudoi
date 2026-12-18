@@ -3,7 +3,7 @@
      オフラインのときだけ、キャッシュ済みのトップページを開く。
    - 静的ファイル（アイコン・画像・manifest）はキャッシュ優先。
    キャッシュを更新したいときは CACHE のバージョンを上げる。 */
-var CACHE = 'yururi-v7';
+var CACHE = 'yururi-v8';
 var PRECACHE = [
   '/',
   '/static/works/manifest.json',
@@ -28,6 +28,11 @@ self.addEventListener('activate', function (event) {
       return Promise.all(keys.map(function (key) {
         if (key !== CACHE) return caches.delete(key);
       }));
+    }).then(function () {
+      /* ページ遷移の読み込みをService Workerの起動と並行させる（体感速度） */
+      if (self.registration.navigationPreload) {
+        return self.registration.navigationPreload.enable();
+      }
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -52,9 +57,12 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  /* ページ：ネットワーク優先。オフラインならキャッシュ、それもなければトップ */
+  /* ページ：ネットワーク優先。オフラインならキャッシュ、それもなければトップ。
+     先読み（プリフェッチ）や並行読み込みの結果があればそれを使い、速くする。 */
   event.respondWith(
-    fetch(req).then(function (res) {
+    Promise.resolve(event.preloadResponse).then(function (preloaded) {
+      return preloaded || fetch(req);
+    }).then(function (res) {
       if (url.pathname === '/') {
         var copy = res.clone();
         caches.open(CACHE).then(function (cache) { cache.put('/', copy); });
