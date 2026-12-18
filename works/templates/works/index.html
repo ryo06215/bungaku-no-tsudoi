@@ -25,6 +25,11 @@
 </div>
 
 <div class="works-wrap">
+{# アプリ起動時だけの見出し（発表UIモックの「作品を探す」画面）。ブラウザでは出ない #}
+<div class="app-only">
+  <h2 class="app-section-title">作品を探す</h2>
+  <p class="app-section-sub">名作10作品から、気分や一文で読みたい本を見つけよう。</p>
+</div>
 <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mt-1">
   {% for work in works %}
   <div class="col">

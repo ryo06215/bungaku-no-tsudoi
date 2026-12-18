@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {# ホーム画面アプリ（PWA）対応 #}
   <link rel="manifest" href="/static/works/manifest.json">
   <meta name="theme-color" content="#1a2836">
@@ -19,6 +19,25 @@
     if (localStorage.getItem('yururi-theme') === 'dark') {
       document.documentElement.classList.add('dark');
     }
+    /* ホーム画面アプリ（PWA）から開いたときだけアプリUIにする。
+       ブラウザで開いたときは app-mode が付かず、今まで通りの見た目になる。
+       iOS Safari は display-mode に対応していない時期があるので
+       navigator.standalone も見る。 */
+    (function () {
+      var standalone = (window.matchMedia &&
+          window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+      if (!standalone) return;
+      document.documentElement.classList.add('app-mode');
+      /* 起動直後（トップページを開いた最初）だけタイトル画面を出す。
+         アプリ内でトップへ戻ったときは出さない（セッションで1回）。 */
+      try {
+        if (location.pathname === '/' &&
+            !sessionStorage.getItem('yururi-title-seen')) {
+          document.documentElement.classList.add('show-title');
+        }
+      } catch (e) { /* sessionStorage が使えなくても表示は続ける */ }
+    })();
   </script>
   <style>
     body { font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", serif; background: #faf7f0; overflow-x: hidden; }
@@ -163,15 +182,147 @@
     html.dark h1 ruby rt, html.dark .card-title ruby rt { color: #d8d0ba; }
     html.dark .reading.vertical { border-top-color: #333; border-bottom-color: #333; }
     html.dark .reading.fusen-mode .unit:hover { background-color: rgba(255, 255, 255, 0.12); }
+
+    /* ============================================================
+       ホーム画面アプリ（PWA）起動時だけのアプリUI
+       html.app-mode が付いたときだけ有効。ブラウザ表示は一切変わらない。
+       発表UIモックの世界観：藍色 #1a2836 ＋ 金 #c9a227 ＋ 生成り #faf7f0
+       ============================================================ */
+    /* タイトル画面とタブバーは、アプリ起動時以外は存在しないのと同じ */
+    #title-screen, #app-tabbar, .app-only { display: none; }
+    @media (display-mode: standalone) {
+      /* JS判定が間に合わない一瞬でもタブバー分の余白を確保する */
+      body { padding-bottom: calc(4.2rem + env(safe-area-inset-bottom)); }
+    }
+    html.app-mode body { padding-bottom: calc(4.2rem + env(safe-area-inset-bottom)); }
+    html.app-mode .app-only { display: block; }
+
+    /* ヘッダーはアプリ風に簡素化：ロゴ＋明るさ切り替えだけにする
+       （ログイン等は下部タブバーへ移す） */
+    html.app-mode .site-header {
+      padding-top: calc(0.7rem + env(safe-area-inset-top)) !important;
+      padding-bottom: 0.7rem !important; margin-bottom: 1rem !important;
+      position: sticky; top: 0; z-index: 1030;
+    }
+    html.app-mode .site-header .header-catch,
+    html.app-mode .site-header .header-auth { display: none; }
+    html.app-mode .site-header .site-logo {
+      font-size: 1.05rem !important; letter-spacing: 0.42em; font-weight: normal;
+    }
+    html.app-mode main.container { padding-left: 1rem; padding-right: 1rem; }
+    html.app-mode footer { font-size: 0.75rem; }
+
+    /* ボタンは丸みのあるアプリ風に */
+    html.app-mode .btn { border-radius: 999px; }
+    html.app-mode .btn-dark { background-color: #1a2836; border-color: #c9a227; }
+    html.app-mode .card {
+      border: none; border-radius: 1rem;
+      box-shadow: 0 2px 14px rgba(26, 40, 54, 0.10);
+    }
+    html.app-mode .work-card { border-radius: 1rem; }
+    html.app-mode .work-band { padding: 0.65rem 1rem; font-size: 0.88rem; }
+    html.app-mode .card-title { letter-spacing: 0.04em; }
+    html.app-mode h1.h4 { font-size: 1.45rem; letter-spacing: 0.05em; }
+    html.app-mode h2.h5 { border-left: 3px solid #c9a227; padding-left: 0.55rem; }
+    html.app-mode .alert { border-radius: 0.9rem; }
+    html.app-mode .form-control, html.app-mode .form-select { border-radius: 0.7rem; }
+    html.app-mode .badge { border-radius: 999px; }
+
+    /* トップ：ヒーローは少し低くして、作品カードへすぐ届くように */
+    html.app-mode .hero { height: 46vh; margin-top: -1rem; border-radius: 0 0 1.2rem 1.2rem; }
+    html.app-mode .works-wrap { padding: 0.25rem 0 0.5rem; width: auto; margin-left: 0; }
+    .app-section-title { font-size: 1.15rem; letter-spacing: 0.14em; margin: 1.1rem 0 0.2rem; }
+    .app-section-title::after {
+      content: ""; display: block; width: 2.2rem; height: 2px;
+      background: #c9a227; margin-top: 0.45rem;
+    }
+    .app-section-sub { color: #8a8271; font-size: 0.82rem; margin-bottom: 0.4rem; }
+    html.dark .app-section-sub { color: #b8b8b8; }
+
+    /* 読む画面：スマホで読みやすい大きさと余白に。縦書きはタブバーの分だけ低く */
+    html.app-mode .reading { font-size: 1.16rem; }
+    html.app-mode .reading.vertical { height: 58vh; }
+    html.app-mode #fusen-editor { bottom: calc(5.2rem + env(safe-area-inset-bottom)) !important; }
+
+    /* 下部タブバー */
+    html.app-mode #app-tabbar {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1040;
+      background: rgba(26, 40, 54, 0.97);
+      border-top: 1px solid rgba(201, 162, 39, 0.55);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    #app-tabbar .tab-item {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      gap: 0.1rem; padding: 0.5rem 0 0.45rem; color: rgba(242, 236, 220, 0.72);
+      text-decoration: none; font-size: 0.72rem; letter-spacing: 0.12em;
+      background: none; border: none; font-family: inherit; cursor: pointer;
+    }
+    #app-tabbar .tab-item .tab-icon { font-size: 1.15rem; line-height: 1.2; }
+    #app-tabbar .tab-item.active { color: #c9a227; }
+    #app-tabbar form.tab-item { margin: 0; }
+    #app-tabbar form.tab-item button {
+      background: none; border: none; color: inherit; font: inherit;
+      letter-spacing: inherit; padding: 0; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+    }
+
+    /* タイトル画面：夜空に10作品の一文が縦に浮かぶ（発表UIモック準拠） */
+    html.show-title #title-screen {
+      display: block; position: fixed; inset: 0; z-index: 2000;
+      background: linear-gradient(180deg, #0a1220 0%, #101c30 55%, #16263c 100%);
+      color: #f2ecdc; overflow: hidden; cursor: pointer;
+      transition: opacity 0.55s ease;
+    }
+    #title-screen.title-leaving { opacity: 0; pointer-events: none; }
+    #title-screen .title-stars { position: absolute; inset: 0; }
+    #title-screen .title-stars i {
+      position: absolute; border-radius: 50%; background: #fff;
+      animation: title-twinkle var(--tw, 3s) ease-in-out infinite alternate;
+    }
+    @keyframes title-twinkle { from { opacity: 0.15; } to { opacity: 0.9; } }
+    #title-screen .title-logo {
+      position: absolute; top: calc(1.1rem + env(safe-area-inset-top)); left: 1.2rem;
+      font-size: 0.95rem; letter-spacing: 0.42em; color: #f2ecdc;
+    }
+    #title-screen .title-lines {
+      position: absolute; inset: 0; display: flex; flex-direction: row-reverse;
+      justify-content: space-evenly; align-items: flex-start;
+      padding: calc(3.4rem + env(safe-area-inset-top)) 0.4rem 4.5rem;
+      -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 82%, transparent 99%);
+      mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 82%, transparent 99%);
+    }
+    #title-screen .title-lines span {
+      writing-mode: vertical-rl; white-space: nowrap;
+      font-size: 0.92rem; letter-spacing: 0.2em;
+      color: rgba(242, 236, 220, var(--o, 0.75));
+      text-shadow: 0 0 12px rgba(150, 195, 255, 0.55);
+      animation: hero-drift var(--d, 12s) ease-in-out infinite alternate;
+    }
+    #title-screen .title-lines .tl-big { font-size: 1.18rem; }
+    #title-screen .title-lines .tl-small { font-size: 0.78rem; }
+    #title-screen .title-start {
+      position: absolute; left: 0; right: 0;
+      bottom: calc(2.2rem + env(safe-area-inset-bottom));
+      text-align: center; font-size: 0.95rem; letter-spacing: 0.5em;
+      text-indent: 0.5em; color: #f2ecdc;
+      animation: title-blink 2.2s ease-in-out infinite;
+    }
+    @keyframes title-blink { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      #title-screen .title-lines span, #title-screen .title-stars i,
+      #title-screen .title-start { animation: none; }
+    }
   </style>
 </head>
 <body>
   <header class="site-header text-white py-3 mb-4">
     <div class="container d-flex justify-content-between align-items-center">
-      <a href="{% url 'index' %}" class="text-white text-decoration-none fs-4 fw-bold">ゆるり文庫</a>
-      <span class="small d-none d-md-inline">読むだけじゃない。語り合う文学。</span>
+      <a href="{% url 'index' %}" class="site-logo text-white text-decoration-none fs-4 fw-bold">ゆるり文庫</a>
+      <span class="header-catch small d-none d-md-inline">読むだけじゃない。語り合う文学。</span>
       <span class="small">
         <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm me-2">🌙 暗くする</button>
+        {# アプリ起動時はこの部分を隠し、ログイン等は下部タブバーへ移す #}
+        <span class="header-auth">
         {% if user.is_authenticated %}
           {{ user.username }} さん
           <form method="post" action="{% url 'logout' %}" class="d-inline">
@@ -182,6 +333,7 @@
           <a href="{% url 'login' %}" class="text-white">ログイン</a>
           <a href="{% url 'signup' %}" class="btn btn-outline-light btn-sm ms-2">新規登録</a>
         {% endif %}
+        </span>
       </span>
     </div>
   </header>
@@ -191,6 +343,51 @@
   <footer class="container pb-4">
     <p class="text-muted small">収録作品の本文は青空文庫（https://www.aozora.gr.jp/）のテキストを使用しています。</p>
   </footer>
+
+  {# ホーム画面アプリ起動時だけ出るタイトル画面（ブラウザでは表示されない）。
+     夜空に10作品の象徴的な一文が縦に浮かぶ、発表UIモックのタイトル画面。 #}
+  <div id="title-screen" role="button" aria-label="タップでスタート">
+    <div class="title-stars" aria-hidden="true"></div>
+    <div class="title-logo">ゆるり文庫</div>
+    <div class="title-lines" aria-hidden="true">
+      <span style="--o:.85; --d:12s; margin-top:2.5rem;">私はその人を常に先生と呼んでいた。</span>
+      <span class="tl-small" style="--o:.6; --d:14s; margin-top:5rem;">美しい銀色の糸をかけて居ります。</span>
+      <span style="--o:.75; --d:13s; margin-top:1rem;">カムパネルラ、また僕たち二人きりになったねえ</span>
+      <span style="--o:.8; --d:11s; margin-top:4rem;">恥の多い生涯を送って来ました。</span>
+      <span class="tl-big" style="--o:.95; --d:10s; margin-top:0.5rem;">メロスは激怒した。</span>
+      <span style="--o:.7; --d:12s; margin-top:6rem;">盗人になるよりほかに仕方がない。</span>
+      <span style="--o:.8; --d:11s; margin-top:2rem;">親譲りの無鉄砲で小供の時から損ばかりしている。</span>
+      <span class="tl-small" style="--o:.62; --d:15s; margin-top:4.5rem;">臆病な自尊心と、尊大な羞恥心。</span>
+      <span style="--o:.85; --d:12s; margin-top:1.5rem;">吾輩は猫である。名前はまだ無い。</span>
+      <span style="--o:.7; --d:13s; margin-top:9rem;">雨ニモマケズ 風ニモマケズ</span>
+    </div>
+    <div class="title-start">タップでスタート</div>
+  </div>
+
+  {# ホーム画面アプリ起動時だけ出る下部タブバー（既存ページへのリンクのみ） #}
+  <nav id="app-tabbar" aria-label="アプリメニュー">
+    <a href="{% url 'index' %}" class="tab-item" data-tab-path="/">
+      <span class="tab-icon">🔍</span><span>探す</span>
+    </a>
+    {% if user.is_authenticated %}
+    <span class="tab-item">
+      <span class="tab-icon">👤</span><span>{{ user.username }} さん</span>
+    </span>
+    <form method="post" action="{% url 'logout' %}" class="tab-item">
+      {% csrf_token %}
+      <button type="submit">
+        <span class="tab-icon">🚪</span><span>ログアウト</span>
+      </button>
+    </form>
+    {% else %}
+    <a href="{% url 'login' %}" class="tab-item" data-tab-path="/accounts/login/">
+      <span class="tab-icon">👤</span><span>ログイン</span>
+    </a>
+    <a href="{% url 'signup' %}" class="tab-item" data-tab-path="/signup/">
+      <span class="tab-icon">✏️</span><span>新規登録</span>
+    </a>
+    {% endif %}
+  </nav>
   <script>
     (function () {
       var btn = document.getElementById('theme-toggle');
@@ -204,6 +401,44 @@
         sync();
       });
       sync();
+    })();
+  </script>
+  <script>
+    /* ホーム画面アプリ起動時だけ：タイトル画面とタブバーの動き。
+       ブラウザ表示では app-mode が付かないので何もしない。 */
+    (function () {
+      if (!document.documentElement.classList.contains('app-mode')) return;
+
+      /* タブバーの現在地を金色にする */
+      var tabs = document.querySelectorAll('#app-tabbar .tab-item[data-tab-path]');
+      tabs.forEach(function (tab) {
+        if (tab.getAttribute('data-tab-path') === location.pathname) {
+          tab.classList.add('active');
+        }
+      });
+
+      /* タイトル画面：星を散らして、タップで作品一覧へフェード */
+      var title = document.getElementById('title-screen');
+      if (!title || !document.documentElement.classList.contains('show-title')) return;
+      var stars = title.querySelector('.title-stars');
+      for (var i = 0; i < 42; i++) {
+        var star = document.createElement('i');
+        var size = (Math.random() * 1.8 + 0.8).toFixed(1);
+        star.style.width = size + 'px';
+        star.style.height = size + 'px';
+        star.style.left = (Math.random() * 100).toFixed(1) + '%';
+        star.style.top = (Math.random() * 100).toFixed(1) + '%';
+        star.style.setProperty('--tw', (Math.random() * 2.4 + 1.6).toFixed(1) + 's');
+        stars.appendChild(star);
+      }
+      title.addEventListener('click', function () {
+        try { sessionStorage.setItem('yururi-title-seen', '1'); } catch (e) {}
+        title.classList.add('title-leaving');
+        setTimeout(function () {
+          document.documentElement.classList.remove('show-title');
+          title.classList.remove('title-leaving');
+        }, 580);
+      });
     })();
   </script>
   <script>
