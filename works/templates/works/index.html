@@ -3,9 +3,15 @@
 
 {% block title %}作品一覧 | ゆるり文庫{% endblock %}
 
+{% block body_class %}home-page{% endblock %}
+
 {% block content %}
+{% comment %}固定背景レイヤー：夜空は動かず、ヒーローの文字と作品カードだけがその上をスクロールする。iOS Safariでも効くよう background-attachment ではなく position: fixed で敷く。{% endcomment %}
+<div class="home-bg" aria-hidden="true">
+  <img src="{% static 'works/images/main-visual.webp' %}" alt="">
+</div>
 <div class="hero">
-  <img src="{% static 'works/images/main-visual.webp' %}" alt="夜行列車の窓いっぱいの銀河と、窓際で本を読む人" class="hero-img">
+  <p class="visually-hidden">夜行列車の窓いっぱいの銀河と、窓際で本を読む人</p>
   <div class="hero-shade"></div>
   <div class="hero-lines" aria-hidden="true">
     <span class="hl1" style="left:6%; top:16%; --o:.85; --d:11s;">メロスは激怒した。</span>

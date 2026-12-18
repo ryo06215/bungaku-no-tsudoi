@@ -351,9 +351,79 @@
       #title-screen .title-lines span, #title-screen .title-bg,
       #title-screen .title-start { animation: none; }
     }
+
+    /* ============================================================
+       トップページ（作品一覧）だけ：夜空を背景に固定し、
+       コンテンツだけがその上をスクロールする。
+       background-attachment: fixed は iOS Safari で効かないため、
+       position: fixed の背景レイヤー（.home-bg）を使う。
+       ヒーローの文字・作品カード・フッターはこの夜空の上に載る。
+       他のページ（読む・感想・電話・マイページ）には影響しない。
+       ============================================================ */
+    body.home-page { background: #0d1930; color: #f2ecdc; }
+    .home-bg {
+      position: fixed; top: 0; left: 0; width: 100%;
+      height: 100vh; height: 100lvh;
+      z-index: 0; overflow: hidden; pointer-events: none;
+      transform: translateZ(0);
+    }
+    .home-bg img {
+      width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%;
+      display: block;
+    }
+    /* 夜空の上に暗幕を重ねる。下の方ほど濃くして、カードの文字を読みやすく。
+       上部（ヒーロー）は薄めにして星空と漂う文を生かす。 */
+    .home-bg::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(180deg,
+        rgba(8, 14, 26, 0.16) 0%, rgba(8, 14, 26, 0.34) 42%,
+        rgba(8, 14, 26, 0.58) 78%, rgba(8, 14, 26, 0.68) 100%);
+    }
+    /* 背景レイヤーより前に出す（ヘッダー・本文・フッター） */
+    body.home-page .site-header,
+    body.home-page main,
+    body.home-page footer { position: relative; z-index: 1; }
+    /* アプリ起動時のヘッダーは上部固定（sticky）のままにする */
+    html.app-mode body.home-page .site-header { position: sticky; }
+    /* ヒーローは固定背景をそのまま見せる（画像は背景レイヤー側にある） */
+    body.home-page .hero { background: transparent; }
+    html.app-mode body.home-page .hero { border-radius: 0; }
+    /* 作品カード：白背景をやめ、半透明の藍色＋生成り文字＋金の差し色。
+       背後の星空がうっすら透け、ぼかしで文字の読みやすさを保つ。 */
+    body.home-page .work-card,
+    html.dark body.home-page .work-card {
+      background: rgba(16, 28, 44, 0.72);
+      -webkit-backdrop-filter: blur(10px) saturate(1.15);
+      backdrop-filter: blur(10px) saturate(1.15);
+      color: #f2ecdc;
+      border: 1px solid rgba(201, 162, 39, 0.38);
+      box-shadow: 0 6px 24px rgba(3, 8, 16, 0.45);
+    }
+    body.home-page .work-band {
+      background: linear-gradient(90deg, rgba(10, 18, 30, 0.72), rgba(26, 40, 54, 0.55));
+      color: #e8dfc4;
+    }
+    body.home-page .card-title { color: #f7f1de; }
+    body.home-page .card-title ruby rt { color: #cfc39e; }
+    body.home-page .text-muted { color: rgba(242, 236, 220, 0.68) !important; }
+    body.home-page .btn-outline-dark {
+      color: #f2ecdc; border-color: rgba(201, 162, 39, 0.75);
+      background: rgba(201, 162, 39, 0.10);
+    }
+    body.home-page .btn-outline-dark:hover,
+    body.home-page .btn-outline-dark:active {
+      background-color: #c9a227; border-color: #c9a227; color: #16222e;
+    }
+    /* アプリ起動時の見出しとフッターも夜空に合わせる */
+    body.home-page .app-section-title { color: #f7f1de; }
+    body.home-page .app-section-sub { color: rgba(242, 236, 220, 0.72); }
+    body.home-page footer { border-top-color: rgba(201, 162, 39, 0.35); }
+    body.home-page footer .text-muted { color: rgba(242, 236, 220, 0.62) !important; }
+    /* ダークモードでもトップは常時この夜空のまま（トグル自体は他ページで有効） */
+    html.dark body.home-page { background: #0d1930; color: #f2ecdc; }
   </style>
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="site-header text-white py-3 mb-4">
     <div class="container d-flex justify-content-between align-items-center">
       <a href="{% url 'index' %}" class="site-logo text-white text-decoration-none fs-4 fw-bold">ゆるり文庫</a>
