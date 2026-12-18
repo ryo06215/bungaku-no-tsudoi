@@ -494,6 +494,23 @@
     body.home-page footer .text-muted { color: rgba(242, 236, 220, 0.62) !important; }
     /* ダークモードでもトップは常時この夜空のまま（トグル自体は他ページで有効） */
     html.dark body.home-page { background: #0d1930; color: #f2ecdc; }
+
+    /* 作品ページ：ヘッダーを上部に固定し、明るさボタンの隣の付箋ボタンが
+       読書中いつでも押せるようにする（Webでもアプリでも） */
+    body.work-page .site-header { position: sticky; top: 0; z-index: 1030; }
+    #fusen-header {
+      border: 1px solid rgba(201,162,39,.75); border-radius: 999px;
+      background: rgba(201,162,39,.12); color: #faf7f0;
+      padding: .3rem .8rem; font-size: .85rem; line-height: 1.4;
+      touch-action: manipulation; white-space: nowrap;
+    }
+    #fusen-header.active { background: #c9a227; color: #1a2836; font-weight: 700; }
+    @media (max-width: 576px) {
+      body.work-page .site-header .container { flex-wrap: wrap; row-gap: .35rem; }
+      body.work-page .site-logo { font-size: 1.05rem !important; letter-spacing: .18em; }
+      body.work-page #theme-toggle, body.work-page #fusen-header {
+        font-size: .8rem; padding: .25rem .6rem; }
+    }
   </style>
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -503,6 +520,7 @@
       <span class="header-catch small d-none d-md-inline">読むだけじゃない。語り合う文学。</span>
       <span class="small">
         <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm me-2">🌙 暗くする</button>
+        {% block header_extra %}{% endblock %}
         {# アプリ起動時はこの部分を隠し、ログイン等は下部タブバーのマイページへ移す #}
         <span class="header-auth">
         {% if user.is_authenticated %}

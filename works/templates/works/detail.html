@@ -8,6 +8,8 @@
 {% block twitter_title %}『{{ work.title }}』{{ work.author }}｜ゆるり文庫{% endblock %}
 {% block twitter_description %}{{ work.summary }}{% endblock %}
 {% block structured_data %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"Book","name":"{{ work.title|escapejs }}","author":{"@type":"Person","name":"{{ work.author|escapejs }}"},"inLanguage":"ja","url":"https://ryo06215.pythonanywhere.com/works/{{ work.slug }}/"}</script>{% endblock %}
+{% block body_class %}work-page{% endblock %}
+{% block header_extra %}{% if user.is_authenticated %}<button type="button" id="fusen-header" class="me-2" aria-pressed="false" aria-label="付箋モードを切り替える">🏷 付箋</button>{% endif %}{% endblock %}
 
 {% block content %}
 <p><a href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
@@ -598,6 +600,7 @@
 
   /* 付箋モード（段落クリックで編集カードを開く） */
   var toggleBtn = document.getElementById('fusen-toggle');
+  var floatBtn = document.getElementById('fusen-header');
   if (!toggleBtn) return;
   var help = document.getElementById('fusen-help');
   var editor = document.getElementById('fusen-editor');
@@ -608,10 +611,18 @@
     toggleBtn.classList.toggle('btn-dark', on);
     toggleBtn.classList.toggle('btn-outline-dark', !on);
     toggleBtn.textContent = on ? '🏷 付箋モード中（終了）' : '🏷 付箋モード';
+    if (floatBtn) {
+      floatBtn.classList.toggle('active', on);
+      floatBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      floatBtn.textContent = on ? '🏷 付箋中' : '🏷 付箋';
+    }
     if (help) help.classList.toggle('d-none', !on);
     if (!on && editor) editor.classList.add('d-none');
   }
   toggleBtn.addEventListener('click', function () {
+    setMode(!bodyEl.classList.contains('fusen-mode'));
+  });
+  if (floatBtn) floatBtn.addEventListener('click', function () {
     setMode(!bodyEl.classList.contains('fusen-mode'));
   });
   bodyEl.addEventListener('click', function (e) {
