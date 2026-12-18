@@ -3,14 +3,15 @@
      オフラインのときだけ、キャッシュ済みのトップページを開く。
    - 静的ファイル（アイコン・画像・manifest）はキャッシュ優先。
    キャッシュを更新したいときは CACHE のバージョンを上げる。 */
-var CACHE = 'yururi-v5';
+var CACHE = 'yururi-v7';
 var PRECACHE = [
   '/',
   '/static/works/manifest.json',
   '/static/works/icons/icon-192.png',
   '/static/works/icons/icon-512.png',
   '/static/works/icons/apple-touch-icon.png',
-  '/static/works/images/main-visual.webp'
+  '/static/works/images/main-visual.webp',
+  '/static/works/images/title-sky.webp'
 ];
 
 self.addEventListener('install', function (event) {
