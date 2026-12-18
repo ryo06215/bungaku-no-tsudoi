@@ -263,11 +263,7 @@
     /* タイトル画面：夜空に10作品の一文が縦に浮かぶ（発表UIモック準拠） */
     html.show-title #title-screen {
       display: block; position: fixed; inset: 0; z-index: 2000;
-      background:
-        radial-gradient(ellipse 90% 55% at 78% 8%, rgba(88, 120, 190, 0.20), transparent 65%),
-        radial-gradient(ellipse 70% 45% at 12% 88%, rgba(52, 92, 140, 0.16), transparent 65%),
-        radial-gradient(ellipse 55% 38% at 88% 78%, rgba(201, 162, 39, 0.07), transparent 70%),
-        linear-gradient(180deg, #070f1d 0%, #0d1930 42%, #12233c 72%, #0a1626 100%);
+      background: linear-gradient(180deg, #070f1d 0%, #0d1930 45%, #0a1626 100%);
       color: #f2ecdc; overflow: hidden; cursor: pointer;
       transition: opacity 0.55s ease;
     }
@@ -276,55 +272,23 @@
     #title-screen::after {
       content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
       background:
-        radial-gradient(ellipse 105% 62% at 50% 30%, rgba(4, 9, 18, 0.30), transparent 72%),
-        radial-gradient(ellipse 120% 105% at 50% 48%, transparent 58%, rgba(2, 6, 13, 0.42) 100%);
+        linear-gradient(180deg, rgba(3, 8, 16, 0.55) 0%, rgba(3, 8, 16, 0.18) 26%,
+          rgba(3, 8, 16, 0.22) 62%, rgba(3, 8, 16, 0.62) 100%),
+        radial-gradient(ellipse 120% 105% at 50% 48%, transparent 55%, rgba(2, 6, 13, 0.45) 100%);
     }
-    #title-screen .title-stars { position: absolute; inset: 0; z-index: 0; }
-    /* 天の川：右上から左下へ流れる淡い光の帯（ぼかしたグラデーション2枚） */
-    #title-screen .title-stars::before,
-    #title-screen .title-stars::after {
-      content: ""; position: absolute; left: -35%; right: -35%;
-      transform: rotate(-17deg); pointer-events: none;
+    /* 背景はトップと同じ高画質の星空写真（夜の列車窓の天の川）。
+       縦画面では cover で切り取り、天の川の濃い部分を中心に置く。
+       ごくゆっくり寄っていく動きで、静止画でも夜が生きて見えるように。 */
+    #title-screen .title-bg {
+      position: absolute; inset: 0; z-index: 0;
+      width: 100%; height: 100%; object-fit: cover; object-position: 68% 42%;
+      animation: title-bg-drift 46s ease-in-out infinite alternate;
     }
-    #title-screen .title-stars::before {
-      top: 30%; height: 42%; filter: blur(22px);
-      background: linear-gradient(180deg, transparent 0%,
-        rgba(150, 180, 235, 0.05) 28%, rgba(205, 222, 255, 0.13) 50%,
-        rgba(178, 165, 235, 0.06) 72%, transparent 100%);
+    @keyframes title-bg-drift {
+      from { transform: scale(1.06) translate(0.6%, 0.4%); }
+      to   { transform: scale(1.15) translate(-0.8%, -0.6%); }
     }
-    #title-screen .title-stars::after {
-      top: 42%; height: 18%; filter: blur(14px);
-      background: linear-gradient(180deg, transparent 0%,
-        rgba(232, 238, 255, 0.10) 45%, rgba(240, 230, 200, 0.07) 60%,
-        transparent 100%);
-    }
-    #title-screen .title-stars i {
-      position: absolute; border-radius: 50%;
-      background: var(--sc, #fff); opacity: var(--omax, 0.85);
-      animation: title-twinkle var(--tw, 3s) ease-in-out var(--td, 0s) infinite alternate;
-    }
-    /* 明るい星はほのかに光り、十字のきらめきを添える */
-    #title-screen .title-stars i.star-bright {
-      box-shadow: 0 0 6px 1px var(--sg, rgba(210, 228, 255, 0.75)),
-                  0 0 16px 4px rgba(160, 195, 255, 0.28);
-    }
-    #title-screen .title-stars i.star-bright::before,
-    #title-screen .title-stars i.star-bright::after {
-      content: ""; position: absolute; left: 50%; top: 50%;
-      transform: translate(-50%, -50%); pointer-events: none;
-    }
-    #title-screen .title-stars i.star-bright::before {
-      width: 15px; height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(235, 242, 255, 0.55), transparent);
-    }
-    #title-screen .title-stars i.star-bright::after {
-      width: 1px; height: 15px;
-      background: linear-gradient(180deg, transparent, rgba(235, 242, 255, 0.55), transparent);
-    }
-    @keyframes title-twinkle {
-      from { opacity: var(--omin, 0.2); transform: scale(0.82); }
-      to { opacity: var(--omax, 0.9); transform: scale(1.12); }
-    }
+    #title-screen .title-stars { position: absolute; inset: 0; z-index: 1; }
     /* たまに流れる流れ星（CSSアニメーションのみ） */
     #title-screen .title-shooting {
       position: absolute; width: 110px; height: 1.5px; border-radius: 999px;
@@ -356,7 +320,14 @@
       font-size: clamp(0.86rem, 1.95vh, 1.02rem); letter-spacing: 0.32em;
       color: rgba(242, 236, 220, var(--o, 0.75));
       text-shadow: 0 1px 8px rgba(3, 8, 16, 0.9), 0 0 14px rgba(150, 195, 255, 0.5);
-      animation: hero-drift var(--d, 12s) ease-in-out infinite alternate;
+      animation: title-drift var(--d, 12s) ease-in-out var(--dl, 0s) infinite alternate;
+      will-change: transform;
+    }
+    /* 一文が夜空をゆっくり漂う：上下に大きく、左右にわずかに揺れる。
+       文ごとに速さ（--d）と位相（--dl）をずらして、そろって動かないように。 */
+    @keyframes title-drift {
+      from { transform: translate3d(-3px, -2.3vh, 0); opacity: 0.82; }
+      to   { transform: translate3d(3px, 2.3vh, 0); opacity: 1; }
     }
     #title-screen .title-lines .tl-big {
       font-size: clamp(1rem, 2.25vh, 1.16rem); letter-spacing: 0.28em;
@@ -372,7 +343,7 @@
     }
     @keyframes title-blink { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
-      #title-screen .title-lines span, #title-screen .title-stars i,
+      #title-screen .title-lines span, #title-screen .title-bg,
       #title-screen .title-shooting, #title-screen .title-start { animation: none; }
     }
   </style>
@@ -409,19 +380,20 @@
 
   {% comment %}ホーム画面アプリ起動時だけ出るタイトル画面（ブラウザでは表示されない）。夜空に10作品の象徴的な一文が縦に浮かぶ、発表UIモックのタイトル画面。{% endcomment %}
   <div id="title-screen" role="button" aria-label="タップでスタート">
+    <img class="title-bg" src="/static/works/images/main-visual.webp" alt="" aria-hidden="true">
     <div class="title-stars" aria-hidden="true"></div>
     <div class="title-logo">ゆるり文庫</div>
     <div class="title-lines" aria-hidden="true">
-      <span style="--o:.85; --d:12s; margin-top:30vh;">私はその人を常に先生と呼んでいた。</span>
-      <span class="tl-small" style="--o:.6; --d:14s; margin-top:38vh;">美しい銀色の糸をかけて居ります。</span>
-      <span style="--o:.75; --d:13s; margin-top:24vh;">カムパネルラ、また僕たち二人きりになったねえ</span>
-      <span style="--o:.8; --d:11s; margin-top:5vh;">恥の多い生涯を送って来ました。自分には、人間の生活というものが、</span>
-      <span class="tl-big" style="--o:.95; --d:10s; margin-top:0;">メロスは激怒した。必ず、かの邪智暴虐の王を除かなければならぬ。</span>
-      <span style="--o:.7; --d:12s; margin-top:34vh;">盗人になるよりほかに仕方がない。</span>
-      <span style="--o:.8; --d:11s; margin-top:20vh;">親譲りの無鉄砲で小供の時から損ばかりしている。</span>
-      <span class="tl-small" style="--o:.62; --d:15s; margin-top:42vh;">臆病な自尊心と、尊大な羞恥心。</span>
-      <span style="--o:.85; --d:12s; margin-top:0;">吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。</span>
-      <span style="--o:.7; --d:13s; margin-top:18vh;">雨ニモマケズ 風ニモマケズ 雪ニモ夏ノ暑サニモマケヌ</span>
+      <span style="--o:.85; --d:12s; margin-top:30vh; --dl:-3s;">私はその人を常に先生と呼んでいた。</span>
+      <span class="tl-small" style="--o:.6; --d:14s; margin-top:38vh; --dl:-8s;">美しい銀色の糸をかけて居ります。</span>
+      <span style="--o:.75; --d:13s; margin-top:24vh; --dl:-5s;">カムパネルラ、また僕たち二人きりになったねえ</span>
+      <span style="--o:.8; --d:11s; margin-top:5vh; --dl:-1s;">恥の多い生涯を送って来ました。自分には、人間の生活というものが、</span>
+      <span class="tl-big" style="--o:.95; --d:10s; margin-top:0; --dl:-6s;">メロスは激怒した。必ず、かの邪智暴虐の王を除かなければならぬ。</span>
+      <span style="--o:.7; --d:12s; margin-top:34vh; --dl:-10s;">盗人になるよりほかに仕方がない。</span>
+      <span style="--o:.8; --d:11s; margin-top:20vh; --dl:-4s;">親譲りの無鉄砲で小供の時から損ばかりしている。</span>
+      <span class="tl-small" style="--o:.62; --d:15s; margin-top:42vh; --dl:-9s;">臆病な自尊心と、尊大な羞恥心。</span>
+      <span style="--o:.85; --d:12s; margin-top:0; --dl:-2s;">吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。</span>
+      <span style="--o:.7; --d:13s; margin-top:18vh; --dl:-7s;">雨ニモマケズ 風ニモマケズ 雪ニモ夏ノ暑サニモマケヌ</span>
     </div>
     <div class="title-start">タップでスタート</div>
   </div>
@@ -433,6 +405,9 @@
     </a>
     <a href="{% url 'impressions' %}" class="tab-item" data-tab-path="/impressions/">
       <span class="tab-icon">💬</span><span>感想</span>
+    </a>
+    <a href="{% url 'rooms' %}" class="tab-item" data-tab-path="/rooms/">
+      <span class="tab-icon">📞</span><span>電話</span>
     </a>
     <a href="{% url 'mypage' %}" class="tab-item" data-tab-path="/mypage/">
       <span class="tab-icon">👤</span><span>マイページ</span>
@@ -459,55 +434,24 @@
     (function () {
       if (!document.documentElement.classList.contains('app-mode')) return;
 
-      /* タブバーの現在地を金色にする（作品ページでは「探す」を現在地にする） */
+      /* タブバーの現在地を金色にする（作品ページでは「探す」、
+         通話ルームページでは「電話」を現在地にする） */
+      var inRoom = /\/works\/[^/]+\/room\/$/.test(location.pathname);
       var tabs = document.querySelectorAll('#app-tabbar .tab-item[data-tab-path]');
       tabs.forEach(function (tab) {
+        var path = tab.getAttribute('data-tab-path');
         var prefix = tab.getAttribute('data-tab-prefix');
-        if (tab.getAttribute('data-tab-path') === location.pathname ||
-            (prefix && location.pathname.indexOf(prefix) === 0)) {
+        if (path === location.pathname ||
+            (inRoom && path === '/rooms/') ||
+            (!inRoom && prefix && location.pathname.indexOf(prefix) === 0)) {
           tab.classList.add('active');
         }
       });
 
-      /* タイトル画面：星を散らして、タップで作品一覧へフェード */
+      /* タイトル画面：流れ星を添えて、タップで作品一覧へフェード */
       var title = document.getElementById('title-screen');
       if (!title || !document.documentElement.classList.contains('show-title')) return;
       var stars = title.querySelector('.title-stars');
-      /* 星を散らす：画面全体に均一＋天の川の帯（右上→左下）に沿って多めに。
-         大きさ・色・明るさ・瞬きの速さにばらつきを持たせる。 */
-      var starColors = ['#ffffff', '#ffffff', '#dbe9ff', '#bcd4ff', '#ffe9bf', '#fff6e0'];
-      function addStar(x, y) {
-        var star = document.createElement('i');
-        var r = Math.random();
-        var size, omin, omax;
-        if (r < 0.55) {          /* 小さな星屑 */
-          size = Math.random() * 0.7 + 0.6; omin = 0.12; omax = 0.55;
-        } else if (r < 0.92) {   /* 普通の星 */
-          size = Math.random() * 1.1 + 1.2; omin = 0.3; omax = 0.9;
-        } else {                 /* 明るい星（光って十字にきらめく） */
-          size = Math.random() * 1.1 + 2.2; omin = 0.55; omax = 1;
-          star.className = 'star-bright';
-        }
-        var color = starColors[Math.floor(Math.random() * starColors.length)];
-        star.style.width = size.toFixed(1) + 'px';
-        star.style.height = size.toFixed(1) + 'px';
-        star.style.left = x.toFixed(1) + '%';
-        star.style.top = y.toFixed(1) + '%';
-        star.style.setProperty('--sc', color);
-        star.style.setProperty('--omin', (omin * (0.7 + Math.random() * 0.6)).toFixed(2));
-        star.style.setProperty('--omax', (omax * (0.75 + Math.random() * 0.25)).toFixed(2));
-        star.style.setProperty('--tw', (Math.random() * 3.2 + 1.8).toFixed(1) + 's');
-        star.style.setProperty('--td', (-Math.random() * 5).toFixed(1) + 's');
-        stars.appendChild(star);
-      }
-      for (var i = 0; i < 130; i++) {
-        addStar(Math.random() * 100, Math.random() * 100);
-      }
-      for (var j = 0; j < 80; j++) {
-        var bx = Math.random() * 100;
-        var bandY = 80 - bx * 0.58 + (Math.random() + Math.random() - 1) * 15;
-        addStar(bx, Math.max(0, Math.min(100, bandY)));
-      }
       /* 流れ星を2つ（時々だけ流れる） */
       [[72, 10, 5], [88, 34, 16]].forEach(function (pos) {
         var shoot = document.createElement('div');

@@ -14,8 +14,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from django.db.models import Count
+
 from .forms import ImpressionForm
-from .models import Bookmark, Fusen, Impression, RoomPresence
+from .models import ROOM_PRESENCE_TTL, Bookmark, Fusen, Impression, RoomPresence
 
 WORKS_CSV = settings.DATA_DIR / 'works.csv'
 TEXTS_DIR = settings.DATA_DIR / 'texts'
@@ -299,6 +301,23 @@ def impressions_index(request):
     return render(request, 'works/impressions.html', {
         'impressions': impressions,
     })
+
+
+def rooms_index(request):
+    """通話ルーム一覧ページ（アプリのタブバー「電話」から開く）。
+    10作品それぞれの通話ルームへの入口を並べ、今「参加中」の人数も出す。
+    一覧自体はログイン不要だが、ルームへの入室は従来どおりログイン必須。
+    Webブラウザから開いても通常ページとして成立する。"""
+    cutoff = timezone.now() - ROOM_PRESENCE_TTL
+    counts = {
+        row['work_slug']: row['n']
+        for row in RoomPresence.objects.filter(joined_at__gte=cutoff)
+        .values('work_slug').annotate(n=Count('id'))
+    }
+    works = load_works()
+    for work in works:
+        work['participant_count'] = counts.get(work['slug'], 0)
+    return render(request, 'works/rooms.html', {'works': works})
 
 
 def mypage(request):

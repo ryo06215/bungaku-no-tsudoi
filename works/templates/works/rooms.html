@@ -1,0 +1,29 @@
+{% extends 'works/base.html' %}
+
+{% block title %}通話ルーム | ゆるり文庫{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-1">通話ルーム</h1>
+<p class="text-muted small mb-3">同じ本を読んだ人と、顔出しなしで声で語り合えます。話したい作品のルームへどうぞ。</p>
+{% if not user.is_authenticated %}
+<p class="text-muted small mb-3">ルームに入るには<a href="{% url 'login' %}">ログイン</a>が必要です（<a href="{% url 'signup' %}">新規登録</a>はこちら）。</p>
+{% endif %}
+
+{% for work in works %}
+<div class="card mb-2">
+  <div class="card-body py-2">
+    <p class="mb-1">
+      <a href="{% url 'detail' work.slug %}">『{{ work.title_ruby|safe }}』</a>
+      <span class="text-muted small ms-1">{{ work.author }}</span>
+      {% if work.participant_count %}
+      <span class="badge text-bg-warning ms-1">参加中 {{ work.participant_count }}人</span>
+      {% else %}
+      <span class="badge text-bg-secondary ms-1">まだ誰もいません</span>
+      {% endif %}
+    </p>
+    <p class="text-muted small mb-2">{{ work.opening }}</p>
+    <a href="{% url 'room' work.slug %}" class="btn btn-dark btn-sm">📞 通話ルームへ</a>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}
