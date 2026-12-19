@@ -9,7 +9,7 @@
 {% block twitter_description %}{{ work.summary }}{% endblock %}
 {% block structured_data %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"Book","name":"{{ work.title|escapejs }}","author":{"@type":"Person","name":"{{ work.author|escapejs }}"},"inLanguage":"ja","url":"https://ryo06215.pythonanywhere.com/works/{{ work.slug }}/"}</script>{% endblock %}
 {% block body_class %}work-page{% endblock %}
-{% block header_extra %}{% if user.is_authenticated %}<button type="button" id="fusen-header" class="me-2" aria-pressed="false" aria-label="付箋モードを切り替える">🏷 付箋</button><form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form-header" class="d-inline">{% csrf_token %}<input type="hidden" name="line_index" id="bookmark-line-index-header"><button type="submit" id="bookmark-header" class="me-2" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button></form>{% endif %}{% endblock %}
+{% block header_extra %}{% if user.is_authenticated %}<button type="button" id="fusen-header" class="me-2" aria-pressed="false" aria-label="付箋モードを切り替える">🏷 付箋</button>{% endif %}{% endblock %}
 
 {% block content %}
 <p><a class="back-link" href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
@@ -79,6 +79,13 @@
 <div class="reading no-ruby work-{{ work.slug }}" id="reading-body">
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
+{% if user.is_authenticated %}
+<form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form-header" style="position:fixed; right:.9rem; bottom:calc(5.4rem + env(safe-area-inset-bottom)); z-index:1040;">
+  {% csrf_token %}
+  <input type="hidden" name="line_index" id="bookmark-line-index-header">
+  <button type="submit" id="bookmark-header" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button>
+</form>
+{% endif %}
 <script>
   /* 保存済みのルビ設定を、メインの処理より先に反映する。
      メイン処理（本文の分割など）が終わってから反映すると、開いた直後に
