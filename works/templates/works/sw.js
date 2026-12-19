@@ -3,7 +3,7 @@
      オフラインのときだけ、キャッシュ済みのトップページを開く。
    - 静的ファイル（アイコン・画像・manifest）はキャッシュ優先。
    キャッシュを更新したいときは CACHE のバージョンを上げる。 */
-var CACHE = 'yururi-v17';
+var CACHE = 'yururi-v18';
 var PRECACHE = [
   '/',
   '/static/works/manifest.json',
