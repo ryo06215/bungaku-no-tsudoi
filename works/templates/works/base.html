@@ -93,9 +93,9 @@
     html.dark .fusen-quote-picker summary { color: #f2ecdc; }
     .reading { max-width: 42em; margin: 0 auto; font-size: 1.1rem; line-height: 2.1; }
     .reading p { margin-bottom: 1.2em; }
-    /* 吾輩は猫であるはルビが約68,000個あり切り替えが重いので、
-       この作品だけ画面外の段落の描画を後回しにして軽くする */
-    .reading.work-wagahai p { content-visibility: auto; contain-intrinsic-size: auto 1200px; }
+    /* ルビが多く描画が重いので、画面外の段落の描画を後回しにして軽くする
+       （縦書き・原稿用紙ではレイアウトがずれるため横書きだけ） */
+    .reading:not(.vertical) p { content-visibility: auto; contain-intrinsic-size: auto 1200px; }
     /* ルビは目立たせない：小さく、薄いグレーで */
     ruby rt { font-size: 0.42em; color: #9a917f; letter-spacing: 0; font-weight: normal; }
     h1 ruby rt, .card-title ruby rt { color: #b0a892; }
@@ -510,15 +510,22 @@
       touch-action: manipulation; white-space: nowrap;
     }
     #fusen-header.active { background: #c9a227; color: #1a2836; font-weight: 700; }
+    /* 「ここまで読んだ」はヘッダーの幅に左右されず常に見えるよう、
+       画面右下（アプリではタブバーの上）に浮かせる */
+    #bookmark-form-header {
+      position: fixed; right: .9rem; z-index: 1040;
+      bottom: calc(5.4rem + env(safe-area-inset-bottom));
+    }
+    html:not(.app-mode) #bookmark-form-header { bottom: 1rem; }
+    #bookmark-header {
+      background: #c9a227; color: #1a2836; font-weight: 700;
+      padding: .55rem 1rem; font-size: .9rem;
+      box-shadow: 0 4px 16px rgba(0,0,0,.45);
+    }
+    /* 作品一覧へ戻るリンクは押しやすい大きさにする */
+    .back-link { display: inline-block; padding: .7rem .3rem; position: relative; z-index: 2; }
     @media (max-width: 700px) {
-      body.work-page .site-header .container { flex-wrap: wrap !important; row-gap: .35rem; }
-      body.work-page .site-logo { font-size: 1.05rem !important; letter-spacing: .18em !important; }
-      /* スマホではボタンを2段目に回し、「ここまで読んだ」が画面外に出ないようにする */
-      body.work-page .header-actions {
-        flex: 0 0 100% !important; width: 100%; display: flex !important; flex-wrap: wrap;
-        gap: .35rem; justify-content: flex-end; align-items: center; }
-      body.work-page .header-actions > * { margin: 0 !important; }
-      body.work-page #theme-toggle, body.work-page #fusen-header, body.work-page #bookmark-header {
+      body.work-page #theme-toggle, body.work-page #fusen-header {
         font-size: .8rem; padding: .25rem .6rem; }
     }
   </style>

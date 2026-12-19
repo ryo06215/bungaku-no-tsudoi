@@ -12,7 +12,7 @@
 {% block header_extra %}{% if user.is_authenticated %}<button type="button" id="fusen-header" class="me-2" aria-pressed="false" aria-label="付箋モードを切り替える">🏷 付箋</button><form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form-header" class="d-inline">{% csrf_token %}<input type="hidden" name="line_index" id="bookmark-line-index-header"><button type="submit" id="bookmark-header" class="me-2" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button></form>{% endif %}{% endblock %}
 
 {% block content %}
-<p><a href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
+<p><a class="back-link" href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
 <h1 class="h4">『{{ work.title_ruby|safe }}』</h1>
 <p class="text-muted">{{ work.author }} ／ 約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分</p>
 <hr>
@@ -948,5 +948,5 @@
 {% endif %}
 
 <hr>
-<p><a href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
+<p><a class="back-link" href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
 {% endblock %}
