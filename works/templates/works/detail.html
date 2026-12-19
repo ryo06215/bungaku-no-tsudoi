@@ -76,9 +76,6 @@
 {% if user.is_authenticated %}
 <p id="fusen-help" class="text-muted small d-none text-end mb-2">付箋モード中：気になった段落をクリックすると、そこに付箋を付けられます。</p>
 {% endif %}
-<div class="reading no-ruby work-{{ work.slug }}" id="reading-body">
-  {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
-</div>
 {% if user.is_authenticated %}
 <form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form-header" style="position:fixed; right:.9rem; bottom:calc(5.4rem + env(safe-area-inset-bottom)); z-index:1040;">
   {% csrf_token %}
@@ -86,6 +83,9 @@
   <button type="submit" id="bookmark-header" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button>
 </form>
 {% endif %}
+<div class="reading no-ruby work-{{ work.slug }}" id="reading-body">
+  {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
+</div>
 <script>
   /* 保存済みのルビ設定を、メインの処理より先に反映する。
      メイン処理（本文の分割など）が終わってから反映すると、開いた直後に
