@@ -9,7 +9,7 @@
 {% block twitter_description %}{{ work.summary }}{% endblock %}
 {% block structured_data %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"Book","name":"{{ work.title|escapejs }}","author":{"@type":"Person","name":"{{ work.author|escapejs }}"},"inLanguage":"ja","url":"https://ryo06215.pythonanywhere.com/works/{{ work.slug }}/"}</script>{% endblock %}
 {% block body_class %}work-page{% endblock %}
-{% block header_extra %}{% if user.is_authenticated %}<button type="button" id="fusen-header" class="me-2" aria-pressed="false" aria-label="付箋モードを切り替える">🏷 付箋</button>{% endif %}{% endblock %}
+{% block header_extra %}{% if user.is_authenticated %}<button type="button" id="fusen-header" class="me-2" aria-pressed="false" aria-label="付箋モードを切り替える">🏷 付箋</button><form method="post" action="{% url 'set_bookmark' work.slug %}" id="bookmark-form-header" class="d-inline">{% csrf_token %}<input type="hidden" name="line_index" id="bookmark-line-index-header"><button type="submit" id="bookmark-header" class="me-2" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button></form>{% endif %}{% endblock %}
 
 {% block content %}
 <p><a href="{% url 'index' %}">&larr; 作品一覧へ戻る</a></p>
@@ -21,20 +21,24 @@
 <div class="card mb-3">
   <div class="card-body py-3">
     <h2 class="h6 mb-2">🔊 読み上げ</h2>
-    <p class="text-muted small mb-2">スマホやパソコンの音声で、本文を読み上げます。電車の中など、目を使わずに聴けます。</p>
+    <p class="text-muted small mb-2">スマホやパソコンの音声で、本文を読み上げます。今読んでいる段落に色が付くので、目で追いながらでも聴けます。</p>
     <div class="d-flex flex-wrap gap-2 align-items-center">
       <button type="button" id="tts-play" class="btn btn-dark btn-sm">▶ 読み上げる</button>
       <button type="button" id="tts-pause" class="btn btn-outline-dark btn-sm" disabled>⏸ 一時停止</button>
       <button type="button" id="tts-stop" class="btn btn-outline-dark btn-sm" disabled>■ 止める</button>
       <label class="small mb-0 ms-1">速さ
         <select id="tts-rate" class="form-select form-select-sm d-inline-block w-auto ms-1">
-          <option value="0.8">ゆっくり</option>
+          <option value="0.7">とてもゆっくり</option>
+          <option value="0.85">ゆっくり</option>
           <option value="1" selected>ふつう</option>
-          <option value="1.2">はやい</option>
+          <option value="1.15">少しはやい</option>
+          <option value="1.3">はやい</option>
+          <option value="1.5">とてもはやい</option>
         </select>
       </label>
     </div>
     <p id="tts-status" class="text-muted small mb-0 mt-2"></p>
+    <p id="tts-voice" class="text-muted small mb-0 mt-1"></p>
     <p id="tts-unsupported" class="text-danger small mb-0 mt-2 d-none">このブラウザは読み上げに対応していません。SafariやChromeでお試しください。</p>
   </div>
 </div>
@@ -357,40 +361,185 @@
   var stopBtn = document.getElementById('tts-stop');
   var rateSel = document.getElementById('tts-rate');
   var statusEl = document.getElementById('tts-status');
+  var voiceEl = document.getElementById('tts-voice');
   var unsupportedEl = document.getElementById('tts-unsupported');
+  var bodyEl = document.getElementById('reading-body');
   if (!synth) {
     unsupportedEl.classList.remove('d-none');
     playBtn.disabled = true;
     return;
   }
-  var chunks = [];
+
+  /* 速さの選択は覚えておく（次に開いたときも同じ速さで） */
+  try {
+    var savedRate = localStorage.getItem('yururi-tts-rate');
+    if (savedRate && rateSel.querySelector('option[value="' + savedRate + '"]')) {
+      rateSel.value = savedRate;
+    }
+  } catch (e) {}
+  rateSel.addEventListener('change', function () {
+    try { localStorage.setItem('yururi-tts-rate', rateSel.value); } catch (e) {}
+    /* 読み上げ中でも、次の文から新しい速さになる */
+  });
+
+  /* 端末にある日本語の声の中から、自然なものを優先して選ぶ。
+     iPhoneのKyoko/O-ren、AndroidのGoogle日本語、
+     WindowsのNanamiなど、聞き取りやすい声を先に並べている。
+     どれも無ければ端末の既定の声を使う。 */
+  var PREFERRED_VOICES = [
+    'o-ren', 'kyoko', 'otoya', 'hattori',
+    'google 日本語', 'google japanese',
+    'nanami', 'ayumi', 'haruka', 'sayaka', 'mizuki',
+    'kazuha', 'tomoko', 'naoki', 'ichiro', 'shiori', 'takumi', 'siri'
+  ];
+  var chosenVoice = null;
+  function pickJapaneseVoice() {
+    var voices = synth.getVoices() || [];
+    var best = null, bestScore = -Infinity;
+    voices.forEach(function (v) {
+      var lang = (v.lang || '').replace('_', '-').toLowerCase();
+      if (lang.indexOf('ja') !== 0) return;
+      var name = (v.name || '').toLowerCase();
+      var score = 0;
+      for (var i = 0; i < PREFERRED_VOICES.length; i++) {
+        if (name.indexOf(PREFERRED_VOICES[i]) !== -1) {
+          score += (PREFERRED_VOICES.length - i) * 10;
+          break;
+        }
+      }
+      if (/enhanced|premium|natural|neural|高品質/.test(name)) score += 50;
+      if (name.indexOf('compact') !== -1) score -= 30;
+      if (v.localService) score += 3;
+      if (v.default) score += 1;
+      if (score > bestScore) { bestScore = score; best = v; }
+    });
+    chosenVoice = best;
+    if (voiceEl) {
+      voiceEl.textContent = best
+        ? '声：' + best.name + '（この端末の音声）'
+        : '声：この端末の既定の音声';
+    }
+    return best;
+  }
+  pickJapaneseVoice();
+  if (typeof synth.addEventListener === 'function') {
+    synth.addEventListener('voiceschanged', pickJapaneseVoice);
+  } else if ('onvoiceschanged' in synth) {
+    synth.onvoiceschanged = pickJapaneseVoice;
+  }
+
+  var segments = [];      /* { text, unit, pause } 文ごとの読み上げ単位 */
   var index = 0;
   var playing = false;
   var paused = false;
+  var phase = '';         /* 'speaking' か 'gap'（文と文の間） */
+  var waitingGap = false; /* 間の最中に一時停止したとき */
+  var gapTimer = null;
+  var generation = 0;     /* 古い読み上げの終了通知を無視するための番号 */
+  var errorStreak = 0;
+  var currentUnit = -1;
 
-  function makeChunks(text) {
-    var cleaned = text.replace(/\s+/g, ' ').trim();
-    var sentences = cleaned.match(/[^。！？]+[。！？]?/g) || [cleaned];
+  /* 長い文は「、」のところで分けて、1回に読む長さを抑える。
+     長すぎる読み上げは途中で止まる端末があるため。 */
+  function splitLong(sentence) {
+    if (sentence.length <= 110) return [sentence];
+    var parts = sentence.match(/[^、]+、?/g) || [sentence];
     var out = [], cur = '';
-    sentences.forEach(function (s) {
-      if (cur && (cur + s).length > 200) { out.push(cur); cur = s; }
-      else { cur += s; }
+    parts.forEach(function (p) {
+      while (p.length > 110) {
+        if (cur) { out.push(cur); cur = ''; }
+        out.push(p.slice(0, 110));
+        p = p.slice(110);
+      }
+      if (cur && (cur + p).length > 110) { out.push(cur); cur = p; }
+      else { cur += p; }
     });
     if (cur) out.push(cur);
     return out;
   }
 
-  function pickJapaneseVoice() {
-    var voices = synth.getVoices();
-    for (var i = 0; i < voices.length; i++) {
-      if (voices[i].lang && voices[i].lang.indexOf('ja') === 0) return voices[i];
+  function splitSentences(text) {
+    var raw = text.match(/[^。！？…]+[。！？…]*[」』）】〕〉》”’]*/g) || [];
+    var out = [];
+    raw.forEach(function (s) {
+      s = s.trim();
+      if (!s || /^[。！？…、\s]+$/.test(s)) return;
+      splitLong(s).forEach(function (p) { out.push(p); });
+    });
+    return out;
+  }
+
+  /* 本文を段落ごとに、ルビの読みで文単位に分ける。
+     読み上げは、漢字ではなくルビの読み（青空文庫準拠）で発音させる。
+     例：『こころ』の「私」は端末の辞書だと「わたし」になるが、
+     ルビの「わたくし」をそのまま渡せば「わたくし」と読む。 */
+  function buildSegments() {
+    var clone = bodyEl.cloneNode(true);
+    /* 原稿用紙表示が作られていたら、元の本文だけを読む（二重読み防止） */
+    var gv = clone.querySelector('.genkou-view');
+    if (gv) gv.remove();
+    clone.querySelectorAll('ruby').forEach(function (rb) {
+      var rt = rb.querySelector('rt');
+      var reading = rt ? rt.textContent : '';
+      rb.replaceWith(document.createTextNode(reading || rb.textContent));
+    });
+    var out = [];
+    clone.querySelectorAll('.unit').forEach(function (unitEl) {
+      var unitIdx = parseInt(unitEl.dataset.idx, 10);
+      var text = unitEl.textContent.replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      var sentences = splitSentences(text);
+      sentences.forEach(function (s, i) {
+        var last = i === sentences.length - 1;
+        /* 間：段落の終わりは少し長く、文の終わりは短く。
+           会話文の前後も文の切れ目として自然な間が入る。 */
+        var pause = last ? 650 : (/[。！？…][」』）】〕〉》”’]*$/.test(s) ? 300 : 150);
+        out.push({ text: s, unit: unitIdx, pause: pause });
+      });
+    });
+    return out;
+  }
+
+  function clearHighlight() {
+    bodyEl.querySelectorAll('.unit.tts-current').forEach(function (el) {
+      el.classList.remove('tts-current');
+    });
+    currentUnit = -1;
+  }
+
+  /* 今読んでいる段落に色を付け、画面の外にあれば追いかける。
+     横書き・縦書き・原稿用紙のどれでも動くようにする。 */
+  function highlight(unitIdx) {
+    if (unitIdx === currentUnit) return;
+    clearHighlight();
+    currentUnit = unitIdx;
+    var units = window.__bungakuUnits || [];
+    var target = units[unitIdx] || null;
+    if (target) target.classList.add('tts-current');
+    var genkouUnit = bodyEl.querySelector(
+      '.genkou-view .unit[data-idx="' + unitIdx + '"]');
+    if (genkouUnit) genkouUnit.classList.add('tts-current');
+    var visible = bodyEl.classList.contains('genkou') ? (genkouUnit || target) : target;
+    if (!visible) return;
+    var rect = visible.getBoundingClientRect();
+    if (bodyEl.classList.contains('vertical')) {
+      var crect = bodyEl.getBoundingClientRect();
+      if (rect.right < crect.left + 4 || rect.left > crect.right - 4) {
+        var delta = (rect.left + rect.width / 2) - (crect.left + crect.width / 2);
+        bodyEl.scrollBy({ left: delta, behavior: 'smooth' });
+      }
+    } else if (rect.bottom < 70 || rect.top > window.innerHeight - 40) {
+      visible.scrollIntoView({
+        behavior: 'smooth',
+        block: rect.height > window.innerHeight * 0.8 ? 'start' : 'center'
+      });
     }
-    return null;
   }
 
   function updateStatus() {
-    if (playing && chunks.length) {
-      statusEl.textContent = '読んでいる場所：' + Math.min(index + 1, chunks.length) + ' / ' + chunks.length + ' か所目';
+    if (playing && segments.length) {
+      statusEl.textContent = '読んでいる場所：' +
+        Math.min(index + 1, segments.length) + ' / ' + segments.length + ' 文目';
     }
   }
 
@@ -402,87 +551,132 @@
     stopBtn.disabled = true;
   }
 
-  function speakChunk() {
+  function finish(message) {
+    playing = false;
+    paused = false;
+    phase = '';
+    waitingGap = false;
+    if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+    clearHighlight();
+    statusEl.textContent = message;
+    resetButtons();
+  }
+
+  function scheduleNext(pauseMs) {
     if (!playing || paused) return;
-    if (index >= chunks.length) {
-      playing = false;
-      statusEl.textContent = '読み上げが終わりました。';
-      resetButtons();
+    if (index >= segments.length) {
+      finish('読み上げが終わりました。');
       return;
     }
-    var u = new SpeechSynthesisUtterance(chunks[index]);
+    phase = 'gap';
+    var rate = parseFloat(rateSel.value) || 1;
+    var delay = Math.min(800, Math.max(60, pauseMs / rate));
+    gapTimer = setTimeout(function () {
+      gapTimer = null;
+      speakCurrent();
+    }, delay);
+  }
+
+  function speakCurrent() {
+    if (!playing || paused) return;
+    if (index >= segments.length) {
+      finish('読み上げが終わりました。');
+      return;
+    }
+    var seg = segments[index];
+    highlight(seg.unit);
+    updateStatus();
+    phase = 'speaking';
+    var myGen = ++generation;
+    var u = new SpeechSynthesisUtterance(seg.text);
     u.lang = 'ja-JP';
-    u.rate = parseFloat(rateSel.value);
-    var voice = pickJapaneseVoice();
+    u.rate = parseFloat(rateSel.value) || 1;
+    u.pitch = 1;
+    var voice = chosenVoice || pickJapaneseVoice();
     if (voice) u.voice = voice;
     u.onend = function () {
-      if (!playing || paused) return;
+      if (myGen !== generation || !playing || paused) return;
+      errorStreak = 0;
       index++;
-      updateStatus();
-      speakChunk();
+      scheduleNext(seg.pause);
     };
-    u.onerror = function () {
-      playing = false;
-      paused = false;
-      statusEl.textContent = '読み上げを中止しました。';
-      resetButtons();
+    u.onerror = function (e) {
+      if (myGen !== generation || !playing || paused) return;
+      if (e && (e.error === 'canceled' || e.error === 'interrupted')) return;
+      errorStreak++;
+      if (errorStreak >= 3) {
+        finish('読み上げを中止しました。');
+        return;
+      }
+      index++;
+      scheduleNext(150);
     };
     synth.speak(u);
   }
 
   playBtn.addEventListener('click', function () {
     if (paused) {
+      /* 一時停止は文の切れ目で止めているので、
+         再開すると今の文の最初から読み直して続きへ進む。
+         （端末ごとの pause/resume の不安定さを避けるため） */
       paused = false;
-      synth.resume();
       playBtn.textContent = '▶ 読み上げる';
       playBtn.disabled = true;
       pauseBtn.disabled = false;
+      stopBtn.disabled = false;
+      updateStatus();
+      var wasGap = waitingGap;
+      waitingGap = false;
+      gapTimer = setTimeout(function () {
+        gapTimer = null;
+        speakCurrent();
+      }, wasGap ? 60 : 120);
       return;
     }
     if (playing) return;
-    var clone = document.getElementById('reading-body').cloneNode(true);
-    /* 原稿用紙表示が作られていたら、元の本文だけを読む（二重読み防止） */
-    var gv = clone.querySelector('.genkou-view');
-    if (gv) gv.remove();
-    /* 読み上げは、漢字ではなくルビの読み（青空文庫準拠）で発音させる。
-       例：『こころ』の「私」は端末の辞書だと「わたし」になるが、
-       ルビの「わたくし」をそのまま渡せば「わたくし」と読む。 */
-    clone.querySelectorAll('ruby').forEach(function (rb) {
-      var rt = rb.querySelector('rt');
-      var reading = rt ? rt.textContent : '';
-      rb.replaceWith(document.createTextNode(reading || rb.textContent));
-    });
-    var raw = clone.innerText;
-    chunks = makeChunks(raw);
+    segments = buildSegments();
+    if (!segments.length) return;
     index = 0;
     playing = true;
     paused = false;
+    waitingGap = false;
+    errorStreak = 0;
+    currentUnit = -1;
     playBtn.disabled = true;
     pauseBtn.disabled = false;
     stopBtn.disabled = false;
-    updateStatus();
-    speakChunk();
+    pickJapaneseVoice();
+    speakCurrent();
   });
 
   pauseBtn.addEventListener('click', function () {
     if (!playing || paused) return;
     paused = true;
-    synth.pause();
+    if (phase === 'gap') {
+      if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+      waitingGap = true;
+    } else {
+      generation++; /* 止めた文の終了通知を無視する */
+      synth.cancel();
+    }
     playBtn.textContent = '▶ 再開する';
     playBtn.disabled = false;
     pauseBtn.disabled = true;
+    statusEl.textContent = '一時停止中です。再開すると、この文の最初から読みます。';
   });
 
   stopBtn.addEventListener('click', function () {
+    generation++;
     synth.cancel();
-    playing = false;
-    paused = false;
     index = 0;
-    statusEl.textContent = '';
-    resetButtons();
+    finish('');
   });
 
-  window.addEventListener('pagehide', function () { if (synth) synth.cancel(); });
+  window.addEventListener('pagehide', function () {
+    generation++;
+    if (gapTimer) clearTimeout(gapTimer);
+    if (synth) synth.cancel();
+  });
 })();
 </script>
 <div id="fusen" class="mt-4">
@@ -589,14 +783,16 @@
     }
     return null;
   }
-  var bookmarkForm = document.getElementById('bookmark-form');
-  if (bookmarkForm) {
-    bookmarkForm.addEventListener('submit', function (e) {
+  [['bookmark-form', 'bookmark-line-index'],
+   ['bookmark-form-header', 'bookmark-line-index-header']].forEach(function (pair) {
+    var form = document.getElementById(pair[0]);
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
       var idx = firstVisibleUnitIndex();
       if (idx === null) { e.preventDefault(); return; }
-      document.getElementById('bookmark-line-index').value = idx;
+      document.getElementById(pair[1]).value = idx;
     });
-  }
+  });
 
   /* 付箋モード（段落クリックで編集カードを開く） */
   var toggleBtn = document.getElementById('fusen-toggle');

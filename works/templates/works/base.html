@@ -137,6 +137,11 @@
     .reading .unit.has-fusen { background-color: rgba(255, 205, 66, 0.30); border-radius: 0.2em; }
     /* しおり（ここまで読んだ）の段落は、うすい青で色づける */
     .reading .unit.has-bookmark { background-color: rgba(66, 133, 199, 0.20); border-radius: 0.2em; }
+    /* 読み上げ中：今読んでいる段落を金色で示す（原稿用紙のマスにも色を付ける） */
+    .reading .unit.tts-current { background-color: rgba(201, 162, 39, 0.35);
+      border-radius: 0.2em; box-shadow: 0 0 0 2px rgba(201, 162, 39, 0.35); }
+    .reading .unit.tts-current .gcell { background-color: rgba(201, 162, 39, 0.30); }
+    html.dark .reading .unit.tts-current { background-color: rgba(201, 162, 39, 0.45); }
     /* 付箋モード中は段落をクリックできることを示す */
     .reading.fusen-mode .unit { cursor: pointer; }
     .reading.fusen-mode .unit:hover { background-color: rgba(47, 62, 70, 0.10); }
@@ -498,7 +503,7 @@
     /* 作品ページ：ヘッダーを上部に固定し、明るさボタンの隣の付箋ボタンが
        読書中いつでも押せるようにする（Webでもアプリでも） */
     body.work-page .site-header { position: sticky; top: 0; z-index: 1030; }
-    #fusen-header {
+    #fusen-header, #bookmark-header {
       border: 1px solid rgba(201,162,39,.75); border-radius: 999px;
       background: rgba(201,162,39,.12); color: #faf7f0;
       padding: .3rem .8rem; font-size: .85rem; line-height: 1.4;
@@ -508,7 +513,7 @@
     @media (max-width: 576px) {
       body.work-page .site-header .container { flex-wrap: wrap; row-gap: .35rem; }
       body.work-page .site-logo { font-size: 1.05rem !important; letter-spacing: .18em; }
-      body.work-page #theme-toggle, body.work-page #fusen-header {
+      body.work-page #theme-toggle, body.work-page #fusen-header, body.work-page #bookmark-header {
         font-size: .8rem; padding: .25rem .6rem; }
     }
   </style>
