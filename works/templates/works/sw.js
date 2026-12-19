@@ -3,15 +3,17 @@
      オフラインのときだけ、キャッシュ済みのトップページを開く。
    - 静的ファイル（アイコン・画像・manifest）はキャッシュ優先。
    キャッシュを更新したいときは CACHE のバージョンを上げる。 */
-var CACHE = 'yururi-v22';
+var CACHE = 'yururi-v25';
+/* 大きい画像（main-visual 約440KB・title-sky 約701KB）はプリキャッシュしない。
+   バージョン更新のたびに約1.1MBを取り直すと、本文の読み込みと競合するため。
+   どちらも表示されたときに下の静的ファイル処理で保存される（runtime cache）ので、
+   2回目以降は今まで通りキャッシュから出る。初回表示だけネットワークから取る。 */
 var PRECACHE = [
   '/',
   '/static/works/manifest.json',
   '/static/works/icons/icon-192.png',
   '/static/works/icons/icon-512.png',
-  '/static/works/icons/apple-touch-icon.png',
-  '/static/works/images/main-visual.webp',
-  '/static/works/images/title-sky.webp'
+  '/static/works/icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', function (event) {
@@ -48,8 +50,10 @@ self.addEventListener('fetch', function (event) {
     event.respondWith(
       caches.match(req).then(function (cached) {
         return cached || fetch(req).then(function (res) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+          if (res.ok) {
+            var copy = res.clone();
+            caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+          }
           return res;
         });
       })
@@ -63,7 +67,7 @@ self.addEventListener('fetch', function (event) {
     Promise.resolve(event.preloadResponse).then(function (preloaded) {
       return preloaded || fetch(req);
     }).then(function (res) {
-      if (url.pathname === '/') {
+      if (url.pathname === '/' && res.ok) {
         var copy = res.clone();
         caches.open(CACHE).then(function (cache) { cache.put('/', copy); });
       }

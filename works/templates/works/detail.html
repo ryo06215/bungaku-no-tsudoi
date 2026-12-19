@@ -71,7 +71,7 @@
     </form>
   </span>
 </div>
-<script>window.__bookmarkIdx = {{ bookmark.line_index }};</script>
+<script>window.__bookmarkIdx = {{ bookmark.line_index }}; window.__partRanges = {{ part_ranges_json|safe }};</script>
 {% endif %}
 {% if user.is_authenticated %}
 <p id="fusen-help" class="text-muted small d-none text-end mb-2">付箋モード中：気になった段落をクリックすると、そこに付箋を付けられます。</p>
@@ -83,9 +83,23 @@
   <button type="submit" id="bookmark-header" title="今見えている先頭の段落にしおりを挟みます">🔖 ここまで読んだ</button>
 </form>
 {% endif %}
-<div class="reading no-ruby work-{{ work.slug }}" id="reading-body">
+{% if part_count > 1 %}
+<nav class="d-flex justify-content-between align-items-center my-2" aria-label="部分の移動">
+  {% if part_no > 1 %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"-1" }}">← 前の部分</a>{% else %}<span></span>{% endif %}
+  <span class="small text-muted">第{{ part_no }}部 ／ 全{{ part_count }}部</span>
+  {% if part_no < part_count %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"1" }}">次の部分 →</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+<div class="reading no-ruby work-{{ work.slug }}" id="reading-body" data-unit-offset="{{ unit_offset }}">
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
+{% if part_count > 1 %}
+<nav class="d-flex justify-content-between align-items-center my-2" aria-label="部分の移動">
+  {% if part_no > 1 %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"-1" }}">← 前の部分</a>{% else %}<span></span>{% endif %}
+  <span class="small text-muted">第{{ part_no }}部 ／ 全{{ part_count }}部</span>
+  {% if part_no < part_count %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"1" }}">次の部分 →</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
 <script>
   /* 保存済みのルビ設定を、メインの処理より先に反映する。
      メイン処理（本文の分割など）が終わってから反映すると、開いた直後に
@@ -138,7 +152,7 @@
     groups.forEach(function (nodes, gi) {
       var span = document.createElement('span');
       span.className = 'unit';
-      span.dataset.idx = units.length;
+      span.dataset.idx = (parseInt(bodyEl.dataset.unitOffset || '0', 10) + units.length);
       nodes.forEach(function (n) { span.appendChild(n); });
       p.appendChild(span);
       units.push(span);
@@ -213,7 +227,12 @@
   /* 縦書きはページを開くたびに横書きから始める（設定は覚えない） */
   function applyVertical(on) {
     bodyEl.classList.toggle('vertical', on);
-    if (!on) { bodyEl.classList.remove('genkou'); syncGenkou(); }
+    if (!on) {
+      bodyEl.classList.remove('genkou'); syncGenkou();
+      var gv = bodyEl.querySelector('.genkou-view');
+      if (gv) gv.remove();
+      if (typeof genkouView !== 'undefined') genkouView = null;
+    }
     vBtn.textContent = on ? '📖 横書きに戻す' : '📖 縦書きで読む';
     pager.classList.toggle('d-none', !on);
     pager.classList.toggle('d-flex', on);
@@ -325,6 +344,8 @@
     if (genkouBuilding) return;
     if (bodyEl.classList.contains('genkou')) {
       bodyEl.classList.remove('genkou'); syncGenkou();
+      /* マス入り表示は重いので、やめたら破棄してメモリを返す（再表示時に作り直す） */
+      if (genkouView) { genkouView.remove(); genkouView = null; }
       setTimeout(updatePager, 60);
     } else if (genkouView) {
       showGenkou();
@@ -480,20 +501,37 @@
      読み上げは、漢字ではなくルビの読み（青空文庫準拠）で発音させる。
      例：『こころ』の「私」は端末の辞書だと「わたし」になるが、
      ルビの「わたくし」をそのまま渡せば「わたくし」と読む。 */
+  /* 段落の読みテキストを作る。本文全体を複製せず、その場で走査する。
+     ruby は読み（rt）を、rt が無ければ漢字そのものを取る。
+     原稿用紙表示（.genkou-view）の中は読まない（二重読み防止）。 */
+  function unitReadingText(unitEl) {
+    var text = '';
+    (function walk(node) {
+      node.childNodes.forEach(function (child) {
+        if (child.nodeType === 3) { text += child.textContent; return; }
+        if (child.nodeType !== 1) return;
+        if (child.classList && child.classList.contains('genkou-view')) return;
+        if (child.nodeName === 'RUBY') {
+          var rt = child.querySelector('rt');
+          if (rt && rt.textContent) { text += rt.textContent; return; }
+          child.childNodes.forEach(function (c) {
+            if (c.nodeName !== 'RT') text += c.textContent;
+          });
+          return;
+        }
+        if (child.nodeName === 'RT') return;
+        walk(child);
+      });
+    })(unitEl);
+    return text;
+  }
+
   function buildSegments() {
-    var clone = bodyEl.cloneNode(true);
-    /* 原稿用紙表示が作られていたら、元の本文だけを読む（二重読み防止） */
-    var gv = clone.querySelector('.genkou-view');
-    if (gv) gv.remove();
-    clone.querySelectorAll('ruby').forEach(function (rb) {
-      var rt = rb.querySelector('rt');
-      var reading = rt ? rt.textContent : '';
-      rb.replaceWith(document.createTextNode(reading || rb.textContent));
-    });
     var out = [];
-    clone.querySelectorAll('.unit').forEach(function (unitEl) {
+    bodyEl.querySelectorAll('.unit').forEach(function (unitEl) {
+      if (unitEl.closest('.genkou-view')) return;
       var unitIdx = parseInt(unitEl.dataset.idx, 10);
-      var text = unitEl.textContent.replace(/\s+/g, ' ').trim();
+      var text = unitReadingText(unitEl).replace(/\s+/g, ' ').trim();
       if (!text) return;
       var sentences = splitSentences(text);
       sentences.forEach(function (s, i) {
@@ -520,8 +558,7 @@
     if (unitIdx === currentUnit) return;
     clearHighlight();
     currentUnit = unitIdx;
-    var units = window.__bungakuUnits || [];
-    var target = units[unitIdx] || null;
+    var target = bodyEl.querySelector('.unit[data-idx="' + unitIdx + '"]');
     if (target) target.classList.add('tts-current');
     var genkouUnit = bodyEl.querySelector(
       '.genkou-view .unit[data-idx="' + unitIdx + '"]');
@@ -720,18 +757,33 @@
   var units = window.__bungakuUnits || [];
   var bodyEl = document.getElementById('reading-body');
 
+
+  function unitByIdx(idx) {
+    return bodyEl.querySelector('.unit[data-idx="' + idx + '"]');
+  }
+  function goToPartFor(idx) {
+    var ranges = window.__partRanges || [];
+    for (var i = 0; i < ranges.length; i++) {
+      if (idx >= ranges[i][0] && idx < ranges[i][1]) {
+        location.href = '?part=' + (i + 1) + '#unit-' + idx;
+        return true;
+      }
+    }
+    return false;
+  }
+
   /* 付箋が付いている段落に色を付ける */
   document.querySelectorAll('.fusen-item').forEach(function (item) {
     var idx = parseInt(item.dataset.line, 10);
-    if (units[idx]) units[idx].classList.add('has-fusen');
+    var fu = unitByIdx(idx); if (fu) fu.classList.add('has-fusen');
   });
 
   /* 付箋一覧から本文へジャンプ */
   document.querySelectorAll('.fusen-jump').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var idx = parseInt(btn.dataset.line, 10);
-      var target = units[idx];
-      if (!target) return;
+      var target = unitByIdx(idx);
+      if (!target) { goToPartFor(idx); return; }
       if (window.__bungakuIsVertical && window.__bungakuIsVertical()) {
         window.__bungakuApplyVertical(false);
       }
@@ -746,24 +798,33 @@
 
   /* しおり（ここまで読んだ）：段落に色を付け、「続きから読む」でジャンプ */
   var bookmarkIdx = (typeof window.__bookmarkIdx === 'number') ? window.__bookmarkIdx : null;
-  if (bookmarkIdx !== null && units[bookmarkIdx]) {
-    units[bookmarkIdx].classList.add('has-bookmark');
+  if (bookmarkIdx !== null && unitByIdx(bookmarkIdx)) {
+    unitByIdx(bookmarkIdx).classList.add('has-bookmark');
   }
   var jumpBtn = document.getElementById('bookmark-jump');
   if (jumpBtn && bookmarkIdx !== null) {
     jumpBtn.addEventListener('click', function () {
-      var target = units[bookmarkIdx];
+      var target = unitByIdx(bookmarkIdx);
       /* 原稿用紙表示中は、マス入りの方にある同じ段落へ飛ぶ */
       if (bodyEl.classList.contains('genkou')) {
         target = bodyEl.querySelector(
           '.genkou-view .unit[data-idx="' + bookmarkIdx + '"]') || target;
       }
-      if (!target) return;
+      if (!target) { goToPartFor(bookmarkIdx); return; }
       target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
       target.classList.remove('flash');
       void target.offsetWidth;
       target.classList.add('flash');
     });
+  }
+
+  var hashMatch = location.hash.match(/^#unit-(\d+)$/);
+  if (hashMatch) {
+    var hashTarget = unitByIdx(parseInt(hashMatch[1], 10));
+    if (hashTarget) setTimeout(function () {
+      hashTarget.scrollIntoView({ block: 'center' });
+      hashTarget.classList.add('flash');
+    }, 100);
   }
 
   /* 「ここまで読んだ」ボタン：今見えている先頭の段落をしおりにする */
@@ -786,7 +847,7 @@
     }
     for (i = 0; i < units.length; i++) {
       r = units[i].getBoundingClientRect();
-      if (r.bottom > 90 && r.top < window.innerHeight) return i;
+      if (r.bottom > 90 && r.top < window.innerHeight) return parseInt(units[i].dataset.idx, 10);
     }
     return null;
   }
@@ -798,6 +859,9 @@
       var idx = firstVisibleUnitIndex();
       if (idx === null) { e.preventDefault(); return; }
       document.getElementById(pair[1]).value = idx;
+      /* 押したことが分かるよう、すぐに表示を変える */
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) { btn.textContent = '🔖 しおりを挟んでいます…'; btn.disabled = true; }
     });
   });
 

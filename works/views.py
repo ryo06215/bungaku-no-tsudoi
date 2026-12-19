@@ -67,13 +67,82 @@ def load_ruby_titles():
         return {}
 
 
-def load_ruby_body(work):
+@lru_cache(maxsize=None)
+def load_ruby_body_cached(file_name):
     """本文のルビHTML（事前生成済み）。なければ None（通常表示にフォールバック）。"""
-    path = RUBY_TEXTS_DIR / (Path(work['file']).stem + '.html')
+    path = RUBY_TEXTS_DIR / (Path(file_name).stem + '.html')
     try:
         return path.read_text(encoding='utf-8')
     except OSError:
         return None
+
+
+def load_ruby_body(work):
+    return load_ruby_body_cached(work['file'])
+
+
+@lru_cache(maxsize=None)
+def load_text_body_cached(file_name):
+    """本文テキスト（data/texts/）。なければ None。
+    吾輩は約958KBあり、作品ページを開くたびに読み直すとサーバーが重いので
+    ルビHTMLと同じくキャッシュする（反映時の Reload で自然に更新される）。"""
+    path = TEXTS_DIR / file_name
+    try:
+        return path.read_text(encoding='utf-8')
+    except OSError:
+        return None
+
+
+@lru_cache(maxsize=None)
+def load_paragraphs_cached(file_name):
+    """段落リスト（付箋・しおりの line_index の対応表）もキャッシュする。
+    呼び出し側は len() と添字参照だけなので tuple のまま返してよい。"""
+    body = load_text_body_cached(file_name) or ''
+    return tuple(line.strip() for line in body.split('\n') if line.strip())
+
+
+def split_ruby_parts(html, limit=120000):
+    """長い作品のルビHTMLを、スマホでも軽く開ける大きさに分ける。
+    </p> と <br>（段落の切れ目）で切り、切れた <p> は閉じ直す。
+    各部分の段落番号（unit）の開始位置も返す。段落数は元のHTMLの
+    <p> の数＋<br> の数と一致させる（JS側の unit 分割と対応）。"""
+    if not html or len(html) <= limit:
+        return [(html, 0)]
+    parts = []
+    buf = ''
+    offset = 0          # 今の部分の開始段落番号
+    units_in_buf = 0    # 今の部分に含まれる元の段落数
+    in_p = False
+    for token in re.split(r'(<p>|</p>|<br>)', html):
+        if not token:
+            continue
+        if token == '<p>':
+            in_p = True
+            units_in_buf += 1
+        elif token == '</p>':
+            in_p = False
+        elif token == '<br>':
+            units_in_buf += 1
+        buf += token
+        if len(buf) >= limit and token in ('</p>', '<br>'):
+            if token == '<br>':
+                # 次の段落は次の部分の先頭になるので、<br> 自体は残さない
+                buf = buf[:-len('<br>')]
+                units_in_buf -= 1
+            if in_p:
+                buf += '</p>'
+            parts.append((buf, offset))
+            offset += units_in_buf
+            # <p> の途中から始まる部分は、先頭の段落が1つある
+            units_in_buf = 1 if in_p else 0
+            buf = '<p>' if in_p else ''
+    if buf and buf != '<p>':
+        parts.append((buf, offset))
+    return parts
+
+@lru_cache(maxsize=None)
+def split_ruby_parts_cached(file_name):
+    return split_ruby_parts(load_ruby_body_cached(file_name))
 
 
 def load_works():
@@ -118,8 +187,7 @@ def detail(request, slug):
     else:
         form = ImpressionForm()
 
-    text_path = TEXTS_DIR / work['file']
-    body = text_path.read_text(encoding='utf-8') if text_path.exists() else None
+    body = load_text_body_cached(work['file'])
 
     impressions = Impression.objects.filter(work_slug=slug)
 
@@ -127,7 +195,7 @@ def detail(request, slug):
     fusens = []
     bookmark = None
     if request.user.is_authenticated and body:
-        paragraphs = split_paragraphs(body)
+        paragraphs = load_paragraphs_cached(work['file'])
         fusens = list(Fusen.objects.filter(user=request.user, work_slug=slug))
         for fusen in fusens:
             if 0 <= fusen.line_index < len(paragraphs):
@@ -145,10 +213,31 @@ def detail(request, slug):
             else:
                 bookmark.excerpt = ''
 
+    # 長い作品は部分ごとに分けて表示する（スマホで真っ黒・空白になる対策）。
+    parts = split_ruby_parts_cached(work['file'])
+    try:
+        part_no = int(request.GET.get('part', '1'))
+    except ValueError:
+        part_no = 1
+    part_no = min(max(part_no, 1), len(parts))
+    body_ruby, unit_offset = parts[part_no - 1]
+    # 各部分が受け持つ段落番号の範囲（しおり・付箋ジャンプ用）
+    part_ranges = []
+    for i, (part_html, start) in enumerate(parts):
+        if i + 1 < len(parts):
+            end = parts[i + 1][1]
+        else:
+            end = start + (part_html.count('<p>') + part_html.count('<br>') if part_html else 0)
+        part_ranges.append([start, end])
+
     return render(request, 'works/detail.html', {
         'work': work,
         'body': body,
-        'body_ruby': load_ruby_body(work),
+        'body_ruby': body_ruby,
+        'part_no': part_no,
+        'part_count': len(parts),
+        'unit_offset': unit_offset,
+        'part_ranges_json': json.dumps(part_ranges),
         'impressions': impressions,
         'form': form,
         'fusens': fusens,
@@ -196,9 +285,7 @@ def add_fusen(request, slug):
     """本文の段落に付箋を付ける。段落番号（line_index）とメモ（空でも可）を
     受け取り、自分の付箋として保存する。"""
     work = get_work_or_404(slug)
-    text_path = TEXTS_DIR / work['file']
-    body = text_path.read_text(encoding='utf-8') if text_path.exists() else ''
-    paragraphs = split_paragraphs(body)
+    paragraphs = load_paragraphs_cached(work['file'])
     try:
         line_index = int(request.POST.get('line_index', ''))
     except ValueError:
@@ -220,9 +307,7 @@ def set_bookmark(request, slug):
     """「ここまで読んだ」のしおりを挟む。作品ごとに1つだけで、
     挟み直すと新しい位置に移る。"""
     work = get_work_or_404(slug)
-    text_path = TEXTS_DIR / work['file']
-    body = text_path.read_text(encoding='utf-8') if text_path.exists() else ''
-    paragraphs = split_paragraphs(body)
+    paragraphs = load_paragraphs_cached(work['file'])
     try:
         line_index = int(request.POST.get('line_index', ''))
     except ValueError:
@@ -241,8 +326,8 @@ def set_bookmark(request, slug):
 @require_POST
 def delete_bookmark(request, slug):
     """自分のしおりを外す。"""
-    bookmark = get_object_or_404(Bookmark, user=request.user, work_slug=slug)
-    bookmark.delete()
+    # しおりが無くてもエラーにせず、作品ページへ戻す
+    Bookmark.objects.filter(user=request.user, work_slug=slug).delete()
     url = reverse('detail', kwargs={'slug': slug})
     return HttpResponseRedirect(url)
 

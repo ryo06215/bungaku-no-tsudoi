@@ -8,7 +8,7 @@
 {% block content %}
 {% comment %}固定背景レイヤー：夜空は動かず、ヒーローの文字と作品カードだけがその上をスクロールする。iOS Safariでも効くよう background-attachment ではなく position: fixed で敷く。{% endcomment %}
 <div class="home-bg" aria-hidden="true">
-  <img src="{% static 'works/images/main-visual.webp' %}" alt="">
+  <img src="{% static 'works/images/main-visual.webp' %}" alt="" decoding="async" fetchpriority="high">
 </div>
 <div class="hero">
   <p class="visually-hidden">夜行列車の窓いっぱいの銀河と、窓際で本を読む人</p>

@@ -27,6 +27,7 @@
   <meta name="twitter:description" content="{% block twitter_description %}近代文学の名作10作品をスマホで無料で読めて、全ての漢字にルビ付き。感想と音声通話で語り合える。{% endblock %}">
   <meta name="twitter:image" content="https://ryo06215.pythonanywhere.com/static/works/images/main-visual.webp">
   {% block structured_data %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ゆるり文庫","url":"https://ryo06215.pythonanywhere.com/","inLanguage":"ja"}</script>{% endblock %}
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <script>
     /* 明るさの選択を、描画前に反映してチラつきを防ぐ */
@@ -49,6 +50,14 @@
         if (location.pathname === '/' &&
             !sessionStorage.getItem('yururi-title-seen')) {
           document.documentElement.classList.add('show-title');
+          /* タイトル画面を出すときだけ、背景の星空（約701KB）を先に取り始める。
+             出さないページ（作品本文など）では一切読み込まないための仕掛けで、
+             img 側は data-src にしてある（下のタイトル画面の処理で src を入れる）。 */
+          var preload = document.createElement('link');
+          preload.rel = 'preload';
+          preload.as = 'image';
+          preload.href = '/static/works/images/title-sky.webp';
+          document.head.appendChild(preload);
         }
       } catch (e) { /* sessionStorage が使えなくても表示は続ける */ }
     })();
@@ -560,7 +569,8 @@
 
   {% comment %}ホーム画面アプリ起動時だけ出るタイトル画面（ブラウザでは表示されない）。夜空に10作品の象徴的な一文が縦に浮かぶ、発表UIモックのタイトル画面。{% endcomment %}
   <div id="title-screen" role="button" aria-label="タップでスタート">
-    <img class="title-bg" src="/static/works/images/title-sky.webp" alt="" aria-hidden="true">
+    {# src ではなく data-src：タイトル画面を出さないページで約701KBを読み込まないため。出すときだけ下の処理が src を入れる #}
+    <img class="title-bg" data-src="/static/works/images/title-sky.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high">
     <div class="title-logo">ゆるり文庫</div>
     <div class="title-lines" aria-hidden="true">
       <span style="--o:.85; --d:24s; margin-top:30vh; --dl:-6s;">私はその人を常に先生と呼んでいた。</span>
@@ -651,6 +661,8 @@
          本文はネットワーク優先のまま（古い内容は出さない）で、
          先読み分が使えれば遷移が速くなる。 */
       function prefetchTabs() {
+        /* 作品本文ページでは本文の描画を優先し、先読みしない */
+        if (document.body.classList.contains('work-page')) return;
         tabs.forEach(function (tab) { prefetch(tab.getAttribute('data-tab-path')); });
       }
       if ('requestIdleCallback' in window) {
@@ -707,12 +719,18 @@
       /* タイトル画面：タップで作品一覧へフェード */
       var title = document.getElementById('title-screen');
       if (!title || !document.documentElement.classList.contains('show-title')) return;
+      /* 背景の星空はタイトル画面を出すときだけ読み込む（head で preload 済み） */
+      var titleBg = title.querySelector('.title-bg');
+      if (titleBg && titleBg.dataset.src) titleBg.src = titleBg.dataset.src;
       title.addEventListener('click', function () {
         try { sessionStorage.setItem('yururi-title-seen', '1'); } catch (e) {}
         title.classList.add('title-leaving');
         setTimeout(function () {
           document.documentElement.classList.remove('show-title');
           title.classList.remove('title-leaving');
+          /* 大きい背景画像（1088×2352）のメモリを読書中に抱え続けないよう手放す。
+             タイトル画面は1セッションに1回だけなので、再表示は起きない。 */
+          if (titleBg) titleBg.removeAttribute('src');
         }, 580);
       });
     })();
