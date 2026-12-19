@@ -510,12 +510,12 @@
       touch-action: manipulation; white-space: nowrap;
     }
     #fusen-header.active { background: #c9a227; color: #1a2836; font-weight: 700; }
-    @media (max-width: 576px) {
-      body.work-page .site-header .container { flex-wrap: wrap; row-gap: .35rem; }
-      body.work-page .site-logo { font-size: 1.05rem !important; letter-spacing: .18em; }
+    @media (max-width: 700px) {
+      body.work-page .site-header .container { flex-wrap: wrap !important; row-gap: .35rem; }
+      body.work-page .site-logo { font-size: 1.05rem !important; letter-spacing: .18em !important; }
       /* スマホではボタンを2段目に回し、「ここまで読んだ」が画面外に出ないようにする */
       body.work-page .header-actions {
-        flex: 1 1 100%; display: flex; flex-wrap: wrap;
+        flex: 0 0 100% !important; width: 100%; display: flex !important; flex-wrap: wrap;
         gap: .35rem; justify-content: flex-end; align-items: center; }
       body.work-page .header-actions > * { margin: 0 !important; }
       body.work-page #theme-toggle, body.work-page #fusen-header, body.work-page #bookmark-header {
