@@ -476,9 +476,8 @@
        背後の星空がうっすら透け、ぼかしで文字の読みやすさを保つ。 */
     body.home-page .work-card,
     html.dark body.home-page .work-card {
-      background: rgba(16, 28, 44, 0.72);
-      -webkit-backdrop-filter: blur(10px) saturate(1.15);
-      backdrop-filter: blur(10px) saturate(1.15);
+      /* backdrop-filter のぼかしはスマホのスクロールで残像の原因になるため使わない */
+      background: rgba(16, 28, 44, 0.88);
       color: #f2ecdc;
       border: 1px solid rgba(201, 162, 39, 0.38);
       box-shadow: 0 6px 24px rgba(3, 8, 16, 0.45);
@@ -534,6 +533,8 @@
       body.work-page #theme-toggle, body.work-page #fusen-header {
         font-size: .8rem; padding: .25rem .6rem; }
     }
+      /* 原稿用紙・縦書き中は下の部分ナビが本文に重なって見えるため隠す */
+    .reading.vertical + .part-nav { display: none !important; }
   </style>
 </head>
 <body class="{% block body_class %}{% endblock %}">

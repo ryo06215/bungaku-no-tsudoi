@@ -84,7 +84,7 @@
 </form>
 {% endif %}
 {% if part_count > 1 %}
-<nav class="d-flex justify-content-between align-items-center my-2" aria-label="部分の移動">
+<nav class="part-nav d-flex justify-content-between align-items-center my-2" aria-label="部分の移動">
   {% if part_no > 1 %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"-1" }}">← 前の部分</a>{% else %}<span></span>{% endif %}
   <span class="small text-muted">第{{ part_no }}部 ／ 全{{ part_count }}部</span>
   {% if part_no < part_count %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"1" }}">次の部分 →</a>{% else %}<span></span>{% endif %}
@@ -94,7 +94,7 @@
   {% if body_ruby %}{{ body_ruby|safe }}{% else %}{{ body|linebreaks }}{% endif %}
 </div>
 {% if part_count > 1 %}
-<nav class="d-flex justify-content-between align-items-center my-2" aria-label="部分の移動">
+<nav class="part-nav d-flex justify-content-between align-items-center my-2" aria-label="部分の移動">
   {% if part_no > 1 %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"-1" }}">← 前の部分</a>{% else %}<span></span>{% endif %}
   <span class="small text-muted">第{{ part_no }}部 ／ 全{{ part_count }}部</span>
   {% if part_no < part_count %}<a class="btn btn-outline-dark btn-sm" href="?part={{ part_no|add:"1" }}">次の部分 →</a>{% else %}<span></span>{% endif %}
