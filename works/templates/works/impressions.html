@@ -17,7 +17,8 @@
         <span class="text-muted small ms-1">{{ impression.author.username }} さん ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}</span>
       </p>
       {% include 'works/_favorite_line.html' %}
-      <p class="mb-0">{{ impression.body|linebreaksbr }}</p>
+      {% include 'works/_tegaki.html' %}
+      {% if impression.body %}<p class="mb-0">{{ impression.body|linebreaksbr }}</p>{% endif %}
     </div>
   </div>
   {% endfor %}

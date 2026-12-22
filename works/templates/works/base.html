@@ -100,6 +100,56 @@
       background: rgba(255, 205, 66, 0.32); }
     .fusen-quote-memo { display: block; font-size: 0.8rem; opacity: 0.75; }
     html.dark .fusen-quote-picker summary { color: #f2ecdc; }
+    /* 紙に書いて撮った手書き感想。文字だけ抜き取った透明PNGなので、
+       暗い表示でも読めるよう下地は常に生成り色の紙にする。 */
+    .tegaki-card {
+      margin: 0 0 0.6rem; padding: 0.8rem 0.9rem 0.45rem;
+      background: #f7f1de; border: 1px solid rgba(201, 162, 39, 0.45);
+      border-radius: 0.5rem; }
+    .tegaki-card img { display: block; max-width: 100%; max-height: 30rem;
+      width: auto; height: auto; margin: 0 auto; }
+    .tegaki-card figcaption { text-align: right; font-size: 0.75rem;
+      color: #8a7d5a; margin-top: 0.3rem; }
+    /* 感想の書き方切り替え（文字で書く／紙に書いて撮る） */
+    .impression-mode-switch { display: flex; gap: 0.5rem; margin-bottom: 0.7rem; }
+    .impression-mode-switch button {
+      flex: 1; padding: 0.55rem 0.5rem; border-radius: 999px;
+      border: 1px solid #c9a227; background: transparent; color: inherit;
+      font-size: 0.95rem; }
+    .impression-mode-switch button.selected {
+      background: #1a2836; color: #f2ecdc; border-color: #1a2836; }
+    html.dark .impression-mode-switch button.selected {
+      background: #c9a227; color: #1a2836; border-color: #c9a227; }
+    .tegaki-preview {
+      background: #f7f1de; border: 1px dashed rgba(201, 162, 39, 0.7);
+      border-radius: 0.5rem; padding: 0.8rem; text-align: center; }
+    .tegaki-preview img { max-width: 100%; max-height: 24rem; }
+    /* みんなの朗読 */
+    .roudoku-audio { width: 100%; max-width: 32rem; display: block; }
+    .roudoku-rank {
+      display: inline-block; min-width: 2.6em; text-align: center;
+      padding: 0.1em 0.5em; margin-right: 0.4em; border-radius: 999px;
+      border: 1px solid rgba(201, 162, 39, 0.7); font-size: 0.85rem;
+      font-weight: bold; vertical-align: middle; }
+    .roudoku-rank.rank-1 { background: #c9a227; border-color: #c9a227; color: #1a2836; }
+    .roudoku-rank.rank-2 { background: #d8d8dc; border-color: #b9b9c0; color: #1a2836; }
+    .roudoku-rank.rank-3 { background: #d9a066; border-color: #c0834a; color: #1a2836; }
+    .roudoku-opening summary { cursor: pointer; color: #8a6d1a; }
+    html.dark .roudoku-opening summary { color: #e3c86b; }
+    .roudoku-rec-dot {
+      display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%;
+      background: #d33; margin-right: 0.35em; vertical-align: middle;
+      animation: roudoku-pulse 1s ease-in-out infinite; }
+    @keyframes roudoku-pulse { 50% { opacity: 0.25; } }
+    /* ランキングの並び順切り替え（リンク版） */
+    .impression-mode-switch a.roudoku-sort {
+      flex: 1; padding: 0.55rem 0.5rem; border-radius: 999px; text-align: center;
+      border: 1px solid #c9a227; background: transparent; color: inherit;
+      font-size: 0.95rem; text-decoration: none; }
+    .impression-mode-switch a.roudoku-sort.selected {
+      background: #1a2836; color: #f2ecdc; border-color: #1a2836; }
+    html.dark .impression-mode-switch a.roudoku-sort.selected {
+      background: #c9a227; color: #1a2836; border-color: #c9a227; }
     .reading { max-width: 42em; margin: 0 auto; font-size: 1.1rem; line-height: 2.1; }
     .reading p { margin-bottom: 1.2em; }
     /* ルビは目立たせない：小さく、薄いグレーで */
@@ -329,9 +379,10 @@
       box-shadow: 0 100px 0 0 #1a2836;
     }
     #app-tabbar .tab-item {
-      flex: 1; display: flex; flex-direction: column; align-items: center;
+      flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center;
       gap: 0.1rem; padding: 0.5rem 0 0.45rem; color: rgba(242, 236, 220, 0.72);
-      text-decoration: none; font-size: 0.72rem; letter-spacing: 0.12em;
+      text-decoration: none; font-size: 0.68rem; letter-spacing: 0.06em;
+      white-space: nowrap;
       background: none; border: none; font-family: inherit; cursor: pointer;
       -webkit-tap-highlight-color: transparent; touch-action: manipulation;
       transition: color 0.12s ease;
@@ -598,6 +649,9 @@
     </a>
     <a href="{% url 'impressions' %}" class="tab-item" data-tab-path="/impressions/">
       <span class="tab-icon">💬</span><span>感想</span>
+    </a>
+    <a href="{% url 'readings' %}" class="tab-item" data-tab-path="/readings/">
+      <span class="tab-icon">🎙</span><span>朗読</span>
     </a>
     <a href="{% url 'rooms' %}" class="tab-item" data-tab-path="/rooms/">
       <span class="tab-icon">📞</span><span>電話</span>

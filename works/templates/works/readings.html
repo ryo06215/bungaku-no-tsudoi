@@ -1,0 +1,32 @@
+{% extends 'works/base.html' %}
+
+{% block title %}みんなの朗読ランキング｜ゆるり文庫{% endblock %}
+{% block meta_description %}ゆるり文庫の利用者が投稿した近代文学の朗読ランキング。いいね数・再生回数順に、名作の音読が聴けます。{% endblock %}
+{% block og_title %}みんなの朗読ランキング｜ゆるり文庫{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-1">🎙 みんなの朗読ランキング</h1>
+<p class="text-muted small mb-3">全作品の朗読を集めています。気に入った朗読にはいいねをどうぞ。作品名を押すと、その作品のページへ行けます。</p>
+
+{% if messages %}
+  {% for message in messages %}
+  <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-success{% endif %} py-2">{{ message }}</div>
+  {% endfor %}
+{% endif %}
+
+<div class="impression-mode-switch" role="group" aria-label="朗読の並び順">
+  <a href="{% url 'readings' %}" class="roudoku-sort{% if sort == 'likes' %} selected{% endif %}">❤️ いいね順</a>
+  <a href="{% url 'readings' %}?sort=plays" class="roudoku-sort{% if sort == 'plays' %} selected{% endif %}">▶ 再生回数順</a>
+  <a href="{% url 'readings' %}?sort=new" class="roudoku-sort{% if sort == 'new' %} selected{% endif %}">🆕 新しい順</a>
+</div>
+
+{% if readings %}
+  {% for reading in readings %}
+    {% include 'works/_reading_card.html' with show_work=True show_rank=True %}
+  {% endfor %}
+{% else %}
+  <p class="text-muted">まだ朗読はありません。作品ページから、最初の朗読を投稿してみませんか。</p>
+  <p><a href="{% url 'index' %}" class="btn btn-dark btn-sm">作品を探す</a></p>
+{% endif %}
+{% include 'works/_roudoku_play_js.html' %}
+{% endblock %}

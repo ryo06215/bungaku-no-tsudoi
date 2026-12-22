@@ -1,0 +1,40 @@
+{% comment %}朗読1件のカード。作品ページ・ランキング・マイページで共通。
+show_work が真のときは作品名リンクを、show_rank が真のときは順位バッジを出す。{% endcomment %}
+<div class="card mb-2 roudoku-card">
+  <div class="card-body py-2">
+    <p class="mb-1">
+      {% if show_rank %}<span class="roudoku-rank{% if reading.rank == 1 %} rank-1{% elif reading.rank == 2 %} rank-2{% elif reading.rank == 3 %} rank-3{% endif %}">{{ reading.rank }}位</span>{% endif %}
+      <strong>{% if reading.title %}{{ reading.title }}{% else %}『{{ reading.work_title|default:reading.work_slug }}』の朗読{% endif %}</strong>
+    </p>
+    <p class="text-muted small mb-2">
+      {% if show_work %}<a href="{% url 'detail' reading.work_slug %}#roudoku">『{{ reading.work_title_ruby|safe }}』</a> ／ {% endif %}
+      {{ reading.author.username }} さん ／ {{ reading.created_at|date:"Y年n月j日 H:i" }}{% if reading.duration_label %} ／ {{ reading.duration_label }}{% endif %}
+    </p>
+    <audio class="roudoku-audio" controls preload="none" src="{{ reading.audio.url }}"
+           data-play-url="{% url 'count_reading_play' reading.pk %}"></audio>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+      {% if user.is_authenticated %}
+      <form method="post" action="{% url 'toggle_reading_like' reading.pk %}" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn btn-sm {% if reading.liked_by_me %}btn-dark{% else %}btn-outline-dark{% endif %}"
+                aria-pressed="{% if reading.liked_by_me %}true{% else %}false{% endif %}">
+          {% if reading.liked_by_me %}❤️ いいね済み{% else %}🤍 いいね{% endif %} {{ reading.like_count }}
+        </button>
+      </form>
+      {% else %}
+      <span class="small">🤍 いいね {{ reading.like_count }}</span>
+      <a href="{% url 'login' %}" class="small">ログインしていいね</a>
+      {% endif %}
+      <span class="text-muted small">▶ 再生 <span class="roudoku-play-count">{{ reading.play_count }}</span>回</span>
+      {% if user.is_authenticated and reading.author == user %}
+      <form method="post" action="{% url 'delete_reading' reading.pk %}" class="d-inline ms-auto"
+            onsubmit="return confirm('この朗読を削除しますか？');">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn btn-outline-danger btn-sm">削除</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>

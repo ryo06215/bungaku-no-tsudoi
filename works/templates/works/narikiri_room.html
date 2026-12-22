@@ -1,0 +1,80 @@
+{% extends 'works/base.html' %}
+
+{% block title %}『{{ room.work_title }}』なりきり部屋｜ゆるり文庫{% endblock %}
+{% block meta_description %}{{ room.host_role }}役と{{ room.wanted_role }}役で、声で演じ合うなりきり部屋。{% endblock %}
+{% block og_title %}『{{ room.work_title }}』なりきり部屋｜ゆるり文庫{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'rooms' %}">&larr; 通話ルーム一覧へ戻る</a></p>
+<h1 class="h4">🎭 『{{ room.work_title_ruby|safe }}』なりきり部屋</h1>
+
+<div class="card mb-3" style="border-color: rgba(201, 162, 39, 0.55);">
+  <div class="card-body">
+    <p class="fs-5 mb-2">
+      <strong>{{ room.host_role }}役</strong>：{{ room.host.username }} さん
+      {% if is_host %}<span class="badge bg-dark ms-1">あなた（部屋主）</span>{% endif %}
+      <br>
+      <strong>{{ room.wanted_role }}役</strong>：
+      {% if room.participant %}
+        {{ room.participant.username }} さん
+        {% if is_participant %}<span class="badge bg-dark ms-1">あなた</span>{% endif %}
+      {% else %}
+        <span class="badge text-bg-warning">募集中</span>
+      {% endif %}
+    </p>
+    {% if room.note %}<p class="mb-2">「{{ room.note }}」</p>{% endif %}
+    <p class="text-muted small mb-0">{{ room.created_at|date:"Y年n月j日 H:i" }} に作成（作成から24時間で自動的に終了します）</p>
+  </div>
+</div>
+
+{% if not room.is_open %}
+<div class="alert alert-secondary">
+  この部屋は終了しています。
+  <a href="{% url 'rooms' %}">通話ルーム一覧</a>から新しい部屋を作れます。
+</div>
+{% elif jitsi_room_url %}
+<div class="alert alert-success">
+  役が揃いました。{{ room.host_role }}役と{{ room.wanted_role }}役で、声で演じ合ってください。
+</div>
+<p class="mt-3">
+  <a href="{{ jitsi_room_url }}" target="_blank" rel="noopener" class="btn btn-dark btn-lg">📞 なりきり通話に入る</a>
+  <span class="text-muted small ms-2">新しいタブで通話（Jitsi Meet）が開きます。顔出しなし・声だけでOKです。</span>
+</p>
+{% elif is_host %}
+<div class="alert alert-light border">
+  {{ room.wanted_role }}役の相手を待っています。相手が参加すると、ここに通話ボタンが出ます。
+</div>
+{% elif can_join %}
+<form method="post" action="{% url 'join_narikiri_room' room.pk %}" class="mt-3">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-dark btn-lg">🎭 {{ room.wanted_role }}役で参加する</button>
+  <span class="text-muted small ms-2">参加すると、部屋主と2人で通話に入れるようになります。</span>
+</form>
+{% elif not user.is_authenticated %}
+<p class="mt-3">
+  参加するには<a href="{% url 'login' %}">ログイン</a>が必要です
+  （<a href="{% url 'signup' %}">新規登録</a>はこちら）。
+</p>
+{% elif room.participant %}
+<div class="alert alert-secondary">この部屋は相手が決まっています。</div>
+{% endif %}
+
+{% if is_participant and room.is_open %}
+<form method="post" action="{% url 'leave_narikiri_room' room.pk %}" class="mt-3">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-outline-danger">退出する</button>
+  <span class="text-muted small ms-2">退出すると、この部屋は再び募集中に戻ります。</span>
+</form>
+{% endif %}
+
+{% if is_host and room.is_open %}
+<form method="post" action="{% url 'close_narikiri_room' room.pk %}" class="mt-3">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-outline-danger">部屋を閉じる</button>
+  <span class="text-muted small ms-2">募集を終了します。閉じ忘れても24時間で自動的に終了します。</span>
+</form>
+{% endif %}
+
+<hr>
+<p><a href="{% url 'detail' room.work_slug %}">&larr; 『{{ room.work_title }}』の本文へ</a></p>
+{% endblock %}

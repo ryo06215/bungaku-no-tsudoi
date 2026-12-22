@@ -84,6 +84,15 @@ STATIC_URL = 'static/'
 # PythonAnywhere などサーバーに公開するときに必要です。
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# 手書き感想の画像（紙に書いて撮った文字の抜き取りPNG）の置き場所。
+# 配信は config/urls.py の media パターンで行うので、PythonAnywhere の
+# Webタブで静的ファイルの対応付けを追加しなくても表示できる。
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# 手書きPNGは base64 で送られてくるため、既定の2.5MBでは少し足りない。
+DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ログイン・ログアウト後の行き先

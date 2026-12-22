@@ -1,0 +1,31 @@
+<div class="card mb-2" style="border-color: rgba(201, 162, 39, 0.55);">
+  <div class="card-body py-2">
+    <p class="mb-1">
+      <a href="{% url 'detail' room.work_slug %}">『{{ room.work_title_ruby|safe }}』</a>
+      {% if room.is_recruiting %}
+      <span class="badge text-bg-warning ms-1">{{ room.wanted_role }}役 募集中</span>
+      {% elif room.is_open %}
+      <span class="badge text-bg-success ms-1">相手決定</span>
+      {% else %}
+      <span class="badge text-bg-secondary ms-1">終了</span>
+      {% endif %}
+      {% if room.host == user %}<span class="badge bg-dark ms-1">あなたの部屋</span>{% endif %}
+      {% if room.participant == user %}<span class="badge bg-dark ms-1">参加中</span>{% endif %}
+    </p>
+    <p class="mb-1">
+      🎭 <strong>{{ room.host.username }}</strong> さんが
+      <strong>{{ room.host_role }}役</strong>
+      {% if room.participant %}
+      ／ <strong>{{ room.participant.username }}</strong> さんが
+      <strong>{{ room.wanted_role }}役</strong>
+      {% else %}
+      ／ <strong>{{ room.wanted_role }}役</strong> を募集しています
+      {% endif %}
+    </p>
+    {% if room.note %}<p class="text-muted small mb-1">「{{ room.note }}」</p>{% endif %}
+    <p class="text-muted small mb-2">{{ room.created_at|date:"n月j日 H:i" }} に作成</p>
+    <a href="{% url 'narikiri_room' room.pk %}" class="btn btn-dark btn-sm">
+      {% if room.is_recruiting and room.host != user %}この役で参加する{% else %}部屋を見る{% endif %}
+    </a>
+  </div>
+</div>

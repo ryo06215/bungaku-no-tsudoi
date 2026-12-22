@@ -78,7 +78,8 @@
   <div class="card mb-2">
     <div class="card-body">
       {% include 'works/_favorite_line.html' %}
-      <p class="card-text">{{ impression.body|linebreaksbr }}</p>
+      {% include 'works/_tegaki.html' %}
+      {% if impression.body %}<p class="card-text">{{ impression.body|linebreaksbr }}</p>{% endif %}
       <p class="card-text text-muted small mb-0">
         {{ impression.author.username }} ／ {{ impression.created_at|date:"Y年n月j日 H:i" }}
         {% if impression.author == user %}

@@ -1,0 +1,35 @@
+{% comment %}朗読の再生回数を数えるJS。再生を始めたら1回だけサーバーへ知らせ、
+表示の回数も更新する。作品ページ・ランキング・マイページで共通。{% endcomment %}
+{% csrf_token %}
+<script>
+(function () {
+  var audios = document.querySelectorAll('audio.roudoku-audio[data-play-url]');
+  if (!audios.length) return;
+  function csrfToken() {
+    var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  audios.forEach(function (audio) {
+    var counted = false;
+    audio.addEventListener('play', function () {
+      // 他の朗読が鳴っていたら止める（重なって聞こえないように）
+      audios.forEach(function (other) {
+        if (other !== audio && !other.paused) other.pause();
+      });
+      if (counted) return;
+      counted = true;
+      fetch(audio.getAttribute('data-play-url'), {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrfToken() },
+        credentials: 'same-origin'
+      }).then(function (res) { return res.json(); }).then(function (data) {
+        var card = audio.closest('.roudoku-card');
+        var el = card && card.querySelector('.roudoku-play-count');
+        if (el && typeof data.play_count === 'number') {
+          el.textContent = data.play_count;
+        }
+      }).catch(function () { /* 数えられなくても再生は続ける */ });
+    });
+  });
+})();
+</script>

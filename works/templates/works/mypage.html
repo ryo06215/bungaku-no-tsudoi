@@ -32,6 +32,27 @@
     <p class="text-muted small">まだしおりはありません。作品ページの「🔖 ここまで読んだ」で挟めます。</p>
   {% endif %}
 
+  <h2 class="h5 mt-4">🎭 自分のなりきり部屋（{{ my_narikiri_rooms|length }}件）</h2>
+  {% if my_narikiri_rooms %}
+    {% for room in my_narikiri_rooms %}
+      {% include 'works/_narikiri_card.html' %}
+    {% endfor %}
+  {% else %}
+    <p class="text-muted small">今は自分のなりきり部屋がありません。電話タブの「なりきり部屋」から、役を指定して相手を募集できます。</p>
+  {% endif %}
+  <p class="small"><a href="{% url 'rooms' %}">🎭 なりきり部屋を見る・作る</a></p>
+
+  <h2 class="h5 mt-4">🎙 自分の朗読（{{ my_readings|length }}件）</h2>
+  {% if my_readings %}
+    {% for reading in my_readings %}
+      {% include 'works/_reading_card.html' with show_work=True %}
+    {% endfor %}
+    {% include 'works/_roudoku_play_js.html' %}
+  {% else %}
+    <p class="text-muted small">まだ朗読を投稿していません。作品ページの「みんなの朗読」から投稿できます。</p>
+  {% endif %}
+  <p class="small"><a href="{% url 'readings' %}">🎙 みんなの朗読ランキングを見る</a></p>
+
   <h2 class="h5 mt-4">💬 自分の感想（{{ my_impressions|length }}件）</h2>
   {% if my_impressions %}
     {% for impression in my_impressions %}
@@ -42,7 +63,8 @@
           <span class="text-muted small ms-1">{{ impression.created_at|date:"Y年n月j日 H:i" }}</span>
         </p>
         {% include 'works/_favorite_line.html' %}
-        <p class="mb-0">{{ impression.body|linebreaksbr }}</p>
+        {% include 'works/_tegaki.html' %}
+        {% if impression.body %}<p class="mb-0">{{ impression.body|linebreaksbr }}</p>{% endif %}
       </div>
     </div>
     {% endfor %}

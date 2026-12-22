@@ -1,12 +1,92 @@
 {% extends 'works/base.html' %}
 
 {% block title %}通話ルーム｜ゆるり文庫{% endblock %}
-{% block meta_description %}同じ作品を読んだ人と、顔出しなしで声で語り合える通話ルーム。近代文学の名作10作品ごとに部屋があります。{% endblock %}
+{% block meta_description %}同じ作品を読んだ人と、顔出しなしで声で語り合える通話ルーム。役を指定して相手を募集する「なりきり部屋」もあります。{% endblock %}
 {% block og_title %}通話ルーム｜ゆるり文庫{% endblock %}
 
 {% block content %}
 <h1 class="h4 mb-1">通話ルーム</h1>
-<p class="text-muted small mb-3">同じ本を読んだ人と、顔出しなしで声で語り合えます。話したい作品のルームへどうぞ。</p>
+<p class="text-muted small mb-3">同じ本を読んだ人と、顔出しなしで声で語り合えます。</p>
+
+<h2 class="h5 mt-4">🎭 なりきり部屋</h2>
+<p class="text-muted small mb-3">
+  登場人物になりきって演じ合う部屋です。たとえば「自分はメロスをやるので、セリヌンティウス役を募集」のように、
+  役を指定して相手を募れます。相手が決まったら、2人で通話に入れます。
+</p>
+
+{% if narikiri_rooms %}
+  {% for room in narikiri_rooms %}
+    {% include 'works/_narikiri_card.html' %}
+  {% endfor %}
+{% else %}
+<p class="text-muted small">今は募集中のなりきり部屋がありません。最初の部屋を作ってみませんか。</p>
+{% endif %}
+
+{% if user.is_authenticated %}
+<div class="card mb-4">
+  <div class="card-body">
+    <h3 class="h6 mb-3">なりきり部屋を作る</h3>
+    <form method="post" action="{% url 'create_narikiri_room' %}">
+      {% csrf_token %}
+      <div class="mb-2">
+        <label class="form-label small" for="narikiri-work">作品</label>
+        {{ narikiri_form.work_slug }}
+      </div>
+      <div class="mb-2">
+        <label class="form-label small" for="narikiri-host-role">自分が演じる役</label>
+        {{ narikiri_form.host_role }}
+        <div class="mt-1" id="narikiri-host-chips"></div>
+      </div>
+      <div class="mb-2">
+        <label class="form-label small" for="narikiri-wanted-role">募集する役</label>
+        {{ narikiri_form.wanted_role }}
+        <div class="mt-1" id="narikiri-wanted-chips"></div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small">ひとこと（任意）</label>
+        {{ narikiri_form.note }}
+      </div>
+      <button type="submit" class="btn btn-dark">🎭 この役で相手を募集する</button>
+      <span class="text-muted small ms-2">募集は作成から24時間で自動的に終了します。</span>
+    </form>
+  </div>
+</div>
+{{ narikiri_characters|json_script:"narikiri-characters" }}
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('narikiri-characters').textContent);
+  var workSelect = document.getElementById('narikiri-work');
+  function renderChips(containerId, inputId) {
+    var box = document.getElementById(containerId);
+    var input = document.getElementById(inputId);
+    box.innerHTML = '';
+    (data[workSelect.value] || []).forEach(function (name) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'btn btn-outline-secondary btn-sm me-1 mb-1';
+      chip.style.borderRadius = '999px';
+      chip.textContent = name;
+      chip.addEventListener('click', function () { input.value = name; input.focus(); });
+      box.appendChild(chip);
+    });
+  }
+  function renderAll() {
+    renderChips('narikiri-host-chips', 'narikiri-host-role');
+    renderChips('narikiri-wanted-chips', 'narikiri-wanted-role');
+  }
+  workSelect.addEventListener('change', renderAll);
+  renderAll();
+})();
+</script>
+{% else %}
+<p class="text-muted small mb-3">
+  なりきり部屋を作ったり参加したりするには<a href="{% url 'login' %}">ログイン</a>が必要です
+  （<a href="{% url 'signup' %}">新規登録</a>はこちら）。
+</p>
+{% endif %}
+
+<h2 class="h5 mt-4">作品別通話ルーム</h2>
+<p class="text-muted small mb-3">話したい作品のルームへどうぞ。</p>
 {% if not user.is_authenticated %}
 <p class="text-muted small mb-3">ルームに入るには<a href="{% url 'login' %}">ログイン</a>が必要です（<a href="{% url 'signup' %}">新規登録</a>はこちら）。</p>
 {% endif %}

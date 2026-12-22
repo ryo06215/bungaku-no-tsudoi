@@ -1,24 +1,29 @@
 import csv
 import json
+import secrets
 import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
-from django.http import Http404, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from django.db.models import Count
+from django.db.models import Count, Exists, F, OuterRef
 
-from .forms import ImpressionForm
-from .models import ROOM_PRESENCE_TTL, Bookmark, Fusen, Impression, RoomPresence
+from .forms import ImpressionForm, NarikiriRoomForm, ReadingForm
+from .models import (
+    NARIKIRI_ROOM_TTL, ROOM_PRESENCE_TTL, Bookmark, Fusen, Impression,
+    NarikiriRoom, Reading, ReadingLike, RoomPresence,
+)
 
 WORKS_CSV = settings.DATA_DIR / 'works.csv'
 TEXTS_DIR = settings.DATA_DIR / 'texts'
@@ -52,6 +57,35 @@ def jitsi_room_url(slug, title=None):
         subject = quote(f'"『{title}』の通話ルーム"', safe='')
         url += f'&config.subject={subject}'
     return url
+
+
+def narikiri_jitsi_url(room, work_title):
+    """なりきり部屋専用の通話URL。ルーム名は部屋ごとに一意で、
+    推測しにくい room_key を含める。表示タイトルは役名入りにする。"""
+    url = (
+        f'{JITSI_BASE_URL}{JITSI_ROOM_PREFIX}narikiri-{room.pk}-{room.room_key}'
+        f'{JITSI_CONFIG_FRAGMENT}'
+    )
+    subject = quote(
+        f'"『{work_title}』なりきり部屋（{room.host_role}×{room.wanted_role}）"',
+        safe='',
+    )
+    return url + f'&config.subject={subject}'
+
+
+# なりきり部屋の作成時にチップで選べる主要登場人物（自由入力も可）。
+NARIKIRI_CHARACTERS = {
+    'kokoro': ['私', '先生', 'K', 'お嬢さん', '奥さん'],
+    'wagahai': ['猫', '苦沙弥', '迷亭', '寒月', '東風'],
+    'botchan': ['坊っちゃん', '赤シャツ', '山嵐', 'うらなり', '清'],
+    'ningen-shikkaku': ['葉蔵', '竹一', '堀木', 'ヨシ子', 'ツネ子'],
+    'hashire-melos': ['メロス', 'セリヌンティウス', '王', '妹', '花婿'],
+    'rashomon': ['下人', '老婆'],
+    'kumo-no-ito': ['犍陀多', 'お釈迦様'],
+    'sangetsuki': ['李徴', '袁傒'],
+    'ginga-tetsudo-no-yoru': ['ジョバンニ', 'カムパネルラ', 'ザネリ', '鳥捕り'],
+    'ame-nimo-makezu': ['私（語り手）', '農家の人'],
+}
 
 
 RUBY_TITLES_JSON = settings.DATA_DIR / 'ruby_titles.json'
@@ -179,10 +213,10 @@ def detail(request, slug):
             return redirect('login')
         form = ImpressionForm(request.POST)
         if form.is_valid():
-            impression = form.save(commit=False)
-            impression.work_slug = slug
-            impression.author = request.user
-            impression.save()
+            # 手書き画像のファイル名に使うため、保存前に作品と投稿者を入れる。
+            form.instance.work_slug = slug
+            form.instance.author = request.user
+            form.save()
             return redirect('detail', slug=slug)
     else:
         form = ImpressionForm()
@@ -230,8 +264,19 @@ def detail(request, slug):
             end = start + (part_html.count('<p>') + part_html.count('<br>') if part_html else 0)
         part_ranges.append([start, end])
 
+    # みんなの朗読（人気順＝いいね数→再生回数→新しい順）。
+    readings = attach_work_titles(list(annotated_readings(
+        Reading.objects.filter(work_slug=slug), request.user
+    ).order_by('-like_count', '-play_count', '-created_at')[:50]))
+    # 録音するときの目安に、本文の冒頭を出す。
+    reading_opening = ''
+    if body:
+        reading_opening = '\n'.join(load_paragraphs_cached(work['file'])[:3])[:400]
+
     return render(request, 'works/detail.html', {
         'work': work,
+        'readings': readings,
+        'reading_opening': reading_opening,
         'body': body,
         'body_ruby': body_ruby,
         'part_no': part_no,
@@ -418,11 +463,22 @@ def impressions_index(request):
     })
 
 
+def open_narikiri_rooms():
+    """募集中・相手決定済みを含む「開いている」なりきり部屋（新しい順）。
+    閉じた部屋と24時間たった部屋は除く。"""
+    cutoff = timezone.now() - NARIKIRI_ROOM_TTL
+    rooms = list(
+        NarikiriRoom.objects.filter(closed_at__isnull=True, created_at__gte=cutoff)
+        .select_related('host', 'participant')
+    )
+    return attach_work_titles(rooms)
+
+
 def rooms_index(request):
     """通話ルーム一覧ページ（アプリのタブバー「電話」から開く）。
-    10作品それぞれの通話ルームへの入口を並べ、今「参加中」の人数も出す。
-    一覧自体はログイン不要だが、ルームへの入室は従来どおりログイン必須。
-    Webブラウザから開いても通常ページとして成立する。"""
+    上に「なりきり部屋」（役を指定して相手を募集する部屋）の作成フォームと
+    募集中一覧、下に10作品それぞれの通話ルームへの入口を並べる。
+    一覧自体はログイン不要だが、部屋の作成・参加はログイン必須。"""
     cutoff = timezone.now() - ROOM_PRESENCE_TTL
     counts = {
         row['work_slug']: row['n']
@@ -432,7 +488,119 @@ def rooms_index(request):
     works = load_works()
     for work in works:
         work['participant_count'] = counts.get(work['slug'], 0)
-    return render(request, 'works/rooms.html', {'works': works})
+    narikiri_form = None
+    if request.user.is_authenticated:
+        narikiri_form = NarikiriRoomForm(
+            work_choices=[(w['slug'], f"『{w['title']}』") for w in works]
+        )
+    return render(request, 'works/rooms.html', {
+        'works': works,
+        'narikiri_rooms': open_narikiri_rooms(),
+        'narikiri_form': narikiri_form,
+        'narikiri_characters': NARIKIRI_CHARACTERS,
+    })
+
+
+@login_required
+@require_POST
+def create_narikiri_room(request):
+    """なりきり部屋を作る。作品・自分の役・募集する役・ひとことを受け取る。"""
+    works = load_works()
+    form = NarikiriRoomForm(
+        request.POST,
+        work_choices=[(w['slug'], f"『{w['title']}』") for w in works],
+    )
+    if not form.is_valid():
+        messages.error(request, '入力を確認してください。作品と役名は必須です。')
+        return redirect('rooms')
+    room = NarikiriRoom.objects.create(
+        work_slug=form.cleaned_data['work_slug'],
+        host=request.user,
+        host_role=form.cleaned_data['host_role'],
+        wanted_role=form.cleaned_data['wanted_role'],
+        note=form.cleaned_data['note'],
+        room_key=secrets.token_hex(8),
+    )
+    messages.success(
+        request,
+        f"なりきり部屋を作りました。{room.wanted_role}役の相手を募集しています。",
+    )
+    return redirect('narikiri_room', pk=room.pk)
+
+
+def narikiri_room_detail(request, pk):
+    """なりきり部屋の詳細・待機画面。参加前でも内容は見られる。
+    部屋主と参加者が揃ったら、2人だけに通話ボタンを出す。"""
+    room = get_object_or_404(
+        NarikiriRoom.objects.select_related('host', 'participant'), pk=pk
+    )
+    attach_work_titles([room])
+    user = request.user
+    is_host = user.is_authenticated and room.host_id == user.id
+    is_participant = user.is_authenticated and room.participant_id == user.id
+    can_call = room.is_open and room.participant_id is not None and (
+        is_host or is_participant
+    )
+    return render(request, 'works/narikiri_room.html', {
+        'room': room,
+        'is_host': is_host,
+        'is_participant': is_participant,
+        'can_join': room.is_recruiting and user.is_authenticated and not is_host,
+        'jitsi_room_url': narikiri_jitsi_url(room, room.work_title) if can_call else '',
+    })
+
+
+@login_required
+@require_POST
+def join_narikiri_room(request, pk):
+    """募集する役で参加する。相手が決まっている部屋・終了した部屋・
+    自分の部屋には参加できない（先着1人）。"""
+    room = get_object_or_404(NarikiriRoom, pk=pk)
+    if room.host_id == request.user.id:
+        messages.error(request, '自分の部屋には参加できません。')
+    elif not room.is_open:
+        messages.error(request, 'この部屋は終了しています。')
+    elif room.participant_id is not None:
+        messages.error(request, 'この部屋は相手が決まっています。')
+    else:
+        # 同時に2人が押しても先着1人だけが入れるよう、空いている場合だけ更新する。
+        updated = NarikiriRoom.objects.filter(
+            pk=pk, participant__isnull=True, closed_at__isnull=True,
+        ).update(participant=request.user, joined_at=timezone.now())
+        if updated:
+            messages.success(
+                request, f'{room.wanted_role}役で参加しました。通話へどうぞ。'
+            )
+        else:
+            messages.error(request, 'この部屋は相手が決まっています。')
+    return redirect('narikiri_room', pk=pk)
+
+
+@login_required
+@require_POST
+def leave_narikiri_room(request, pk):
+    """参加者が退出する。部屋は再び募集中に戻る。"""
+    room = get_object_or_404(NarikiriRoom, pk=pk)
+    if room.participant_id == request.user.id:
+        room.participant = None
+        room.joined_at = None
+        room.save(update_fields=['participant', 'joined_at'])
+        messages.success(request, 'なりきり部屋から退出しました。')
+    return redirect('narikiri_room', pk=pk)
+
+
+@login_required
+@require_POST
+def close_narikiri_room(request, pk):
+    """部屋主が部屋を閉じる（募集終了）。"""
+    room = get_object_or_404(NarikiriRoom, pk=pk)
+    if room.host_id != request.user.id:
+        raise Http404('なりきり部屋が見つかりません')
+    if room.closed_at is None:
+        room.closed_at = timezone.now()
+        room.save(update_fields=['closed_at'])
+        messages.success(request, 'なりきり部屋を閉じました。')
+    return redirect('rooms')
 
 
 def mypage(request):
@@ -442,6 +610,8 @@ def mypage(request):
     Webブラウザから開いても通常ページとして成立する。"""
     my_impressions = []
     my_bookmarks = []
+    my_readings = []
+    my_narikiri_rooms = []
     if request.user.is_authenticated:
         my_impressions = attach_work_titles(
             list(Impression.objects.filter(author=request.user)[:50])
@@ -450,9 +620,19 @@ def mypage(request):
             list(Bookmark.objects.filter(user=request.user)
                  .order_by('-updated_at'))
         )
+        my_readings = attach_work_titles(list(annotated_readings(
+            Reading.objects.filter(author=request.user), request.user
+        )[:50]))
+        my_narikiri_rooms = [
+            room for room in open_narikiri_rooms()
+            if room.host_id == request.user.id
+            or room.participant_id == request.user.id
+        ]
     return render(request, 'works/mypage.html', {
         'my_impressions': my_impressions,
         'my_bookmarks': my_bookmarks,
+        'my_readings': my_readings,
+        'my_narikiri_rooms': my_narikiri_rooms,
     })
 
 
@@ -477,6 +657,8 @@ def delete_impression(request, pk):
     if impression.author != request.user:
         raise Http404('感想が見つかりません')
     slug = impression.work_slug
+    if impression.handwriting:
+        impression.handwriting.delete(save=False)
     impression.delete()
     return redirect('detail', slug=slug)
 
@@ -515,7 +697,8 @@ def robots_txt(request):
 def sitemap_xml(request):
     """主要ページのサイトマップ（トップ・作品10ページ・感想・通話）。"""
     from xml.sax.saxutils import escape
-    urls = [('/', '1.0'), ('/impressions/', '0.8'), ('/rooms/', '0.8')]
+    urls = [('/', '1.0'), ('/impressions/', '0.8'), ('/rooms/', '0.8'),
+            ('/readings/', '0.8')]
     urls += [(f"/works/{w['slug']}/", '0.9') for w in load_works()]
     body = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
@@ -526,3 +709,110 @@ def sitemap_xml(request):
         body.append('  </url>')
     body.append('</urlset>')
     return HttpResponse('\n'.join(body), content_type='application/xml; charset=utf-8')
+
+
+def annotated_readings(queryset, user):
+    """朗読に「いいね数」と「自分がいいね済みか」を付けて返す。"""
+    queryset = queryset.select_related('author').annotate(
+        like_count=Count('likes', distinct=True)
+    )
+    if user.is_authenticated:
+        queryset = queryset.annotate(
+            liked_by_me=Exists(
+                ReadingLike.objects.filter(reading=OuterRef('pk'), user=user)
+            )
+        )
+    return queryset
+
+
+@login_required
+@require_POST
+def post_reading(request, slug):
+    """朗読を投稿する。音声はブラウザ録音（webm/mp4）でも
+    ファイルのアップロードでもよい。形式・大きさはフォームで検証する。"""
+    get_work_or_404(slug)
+    form = ReadingForm(request.POST, request.FILES)
+    if form.is_valid():
+        form.instance.work_slug = slug
+        form.instance.author = request.user
+        form.save()
+        messages.success(request, '朗読を投稿しました。ありがとうございます！')
+    else:
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+    url = reverse('detail', kwargs={'slug': slug})
+    return HttpResponseRedirect(url + '#roudoku')
+
+
+@login_required
+@require_POST
+def toggle_reading_like(request, pk):
+    """朗読のいいねを付け外しする（1人1回まで、もう一度押すと取り消し）。"""
+    reading = get_object_or_404(Reading, pk=pk)
+    like, created = ReadingLike.objects.get_or_create(
+        user=request.user, reading=reading
+    )
+    if not created:
+        like.delete()
+    # 押したページ（作品ページ／ランキング／マイページ）へ戻る。
+    # 外部サイトへのリダイレクトにならないよう、自サイトのパスだけ許可する。
+    next_url = request.POST.get('next', '')
+    if not next_url.startswith('/') or next_url.startswith('//'):
+        next_url = reverse('detail', kwargs={'slug': reading.work_slug}) + '#roudoku'
+    return HttpResponseRedirect(next_url)
+
+
+@login_required
+@require_POST
+def delete_reading(request, pk):
+    """自分の朗読だけ削除できる。音声ファイルも一緒に消す。"""
+    reading = get_object_or_404(Reading, pk=pk)
+    if reading.author != request.user:
+        raise Http404('朗読が見つかりません')
+    slug = reading.work_slug
+    if reading.audio:
+        reading.audio.delete(save=False)
+    reading.delete()
+    messages.success(request, '朗読を削除しました。')
+    next_url = request.POST.get('next', '')
+    if not next_url.startswith('/') or next_url.startswith('//'):
+        next_url = reverse('detail', kwargs={'slug': slug}) + '#roudoku'
+    return HttpResponseRedirect(next_url)
+
+
+@require_POST
+def count_reading_play(request, pk):
+    """朗読の再生回数を数える。再生を始めたときにブラウザから呼ばれる。
+    同じセッションで同じ朗読を何度も数えないよう、セッションに記録する。"""
+    reading = get_object_or_404(Reading, pk=pk)
+    counted = request.session.get('counted_reading_plays', [])
+    if pk not in counted:
+        Reading.objects.filter(pk=pk).update(play_count=F('play_count') + 1)
+        counted.append(pk)
+        request.session['counted_reading_plays'] = counted[-100:]
+        reading.refresh_from_db(fields=['play_count'])
+    return JsonResponse({'play_count': reading.play_count})
+
+
+def readings_index(request):
+    """全作品横断の朗読ランキングページ（/readings/）。
+    既定はいいね数順。?sort=plays で再生回数順、?sort=new で新しい順。"""
+    sort = request.GET.get('sort', 'likes')
+    if sort not in ('likes', 'plays', 'new'):
+        sort = 'likes'
+    order = {
+        'likes': ('-like_count', '-play_count', '-created_at'),
+        'plays': ('-play_count', '-like_count', '-created_at'),
+        'new': ('-created_at',),
+    }[sort]
+    readings = attach_work_titles(list(
+        annotated_readings(Reading.objects.all(), request.user)
+        .order_by(*order)[:100]
+    ))
+    for i, reading in enumerate(readings, start=1):
+        reading.rank = i
+    return render(request, 'works/readings.html', {
+        'readings': readings,
+        'sort': sort,
+    })
