@@ -14,6 +14,20 @@
   {% endfor %}
 {% endif %}
 
+{% if user.is_authenticated %}
+<div class="card mb-3">
+  <div class="card-body">
+    {% include 'works/_roudoku_form.html' %}
+  </div>
+</div>
+{% else %}
+<div class="alert alert-light border mb-3">
+  🎙 <a href="{% url 'login' %}?next={% url 'readings' %}">ログインすると、ここから朗読を追加できます</a>。聴くだけならログインは不要です。
+  アカウントがない人は <a href="{% url 'signup' %}">新規登録</a> から作れます。
+</div>
+{% endif %}
+
+<h2 class="h5 mt-3">ランキング</h2>
 <div class="impression-mode-switch" role="group" aria-label="朗読の並び順">
   <a href="{% url 'readings' %}" class="roudoku-sort{% if sort == 'likes' %} selected{% endif %}">❤️ いいね順</a>
   <a href="{% url 'readings' %}?sort=plays" class="roudoku-sort{% if sort == 'plays' %} selected{% endif %}">▶ 再生回数順</a>
@@ -25,8 +39,7 @@
     {% include 'works/_reading_card.html' with show_work=True show_rank=True %}
   {% endfor %}
 {% else %}
-  <p class="text-muted">まだ朗読はありません。作品ページから、最初の朗読を投稿してみませんか。</p>
-  <p><a href="{% url 'index' %}" class="btn btn-dark btn-sm">作品を探す</a></p>
+  <p class="text-muted">まだ朗読はありません。上のフォームから、最初の朗読を投稿してみませんか。</p>
 {% endif %}
 {% include 'works/_roudoku_play_js.html' %}
 {% endblock %}

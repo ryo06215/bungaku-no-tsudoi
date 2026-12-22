@@ -8,6 +8,13 @@
 <h1 class="h4 mb-1">通話ルーム</h1>
 <p class="text-muted small mb-3">同じ本を読んだ人と、顔出しなしで声で語り合えます。</p>
 
+<div class="impression-mode-switch" role="tablist" aria-label="通話ルームの種類">
+  <button type="button" role="tab" id="rooms-tab-narikiri" aria-controls="rooms-panel-narikiri" aria-selected="true" class="selected">🎭 なりきり部屋</button>
+  <button type="button" role="tab" id="rooms-tab-works" aria-controls="rooms-panel-works" aria-selected="false">📞 作品別通話ルーム</button>
+</div>
+<noscript><style>#rooms-panel-narikiri[hidden], #rooms-panel-works[hidden] { display: block !important; }</style></noscript>
+
+<div id="rooms-panel-narikiri" role="tabpanel" aria-labelledby="rooms-tab-narikiri">
 <h2 class="h5 mt-4">🎭 なりきり部屋</h2>
 <p class="text-muted small mb-3">
   登場人物になりきって演じ合う部屋です。たとえば「自分はメロスをやるので、セリヌンティウス役を募集」のように、
@@ -84,7 +91,9 @@
   （<a href="{% url 'signup' %}">新規登録</a>はこちら）。
 </p>
 {% endif %}
+</div>
 
+<div id="rooms-panel-works" role="tabpanel" aria-labelledby="rooms-tab-works" hidden>
 <h2 class="h5 mt-4">作品別通話ルーム</h2>
 <p class="text-muted small mb-3">話したい作品のルームへどうぞ。</p>
 {% if not user.is_authenticated %}
@@ -108,4 +117,39 @@
   </div>
 </div>
 {% endfor %}
+</div>
+
+<script>
+(function () {
+  var tabs = {
+    narikiri: {
+      tab: document.getElementById('rooms-tab-narikiri'),
+      panel: document.getElementById('rooms-panel-narikiri')
+    },
+    works: {
+      tab: document.getElementById('rooms-tab-works'),
+      panel: document.getElementById('rooms-panel-works')
+    }
+  };
+  function show(name, updateHash) {
+    if (!tabs[name]) name = 'narikiri';
+    Object.keys(tabs).forEach(function (key) {
+      var active = key === name;
+      tabs[key].panel.hidden = !active;
+      tabs[key].tab.classList.toggle('selected', active);
+      tabs[key].tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (updateHash && location.hash !== '#' + name) {
+      history.replaceState(null, '', '#' + name);
+    }
+  }
+  Object.keys(tabs).forEach(function (key) {
+    tabs[key].tab.addEventListener('click', function () { show(key, true); });
+  });
+  window.addEventListener('hashchange', function () {
+    show(location.hash.replace('#', ''), false);
+  });
+  show(location.hash.replace('#', ''), false);
+})();
+</script>
 {% endblock %}

@@ -526,13 +526,21 @@
     /* 作品カード：白背景をやめ、半透明の藍色＋生成り文字＋金の差し色。
        背後の星空がうっすら透け、ぼかしで文字の読みやすさを保つ。 */
     body.home-page .work-card,
-    html.dark body.home-page .work-card {
+    html.dark body.home-page .work-card,
+    body.home-page .roudoku-banner,
+    html.dark body.home-page .roudoku-banner {
       /* backdrop-filter のぼかしはスマホのスクロールで残像の原因になるため使わない */
       background: rgba(16, 28, 44, 0.88);
       color: #f2ecdc;
       border: 1px solid rgba(201, 162, 39, 0.38);
       box-shadow: 0 6px 24px rgba(3, 8, 16, 0.45);
     }
+    /* みんなの朗読バナーも作品カードと同じ夜空の見た目にそろえる。
+       Bootstrapの白い .card のままだと、生成り色の文字が白地で読めなくなる。 */
+    body.home-page .roudoku-banner { color: #f2ecdc; }
+    body.home-page .roudoku-banner strong { color: #f7f1de; }
+    body.home-page .roudoku-banner .text-muted {
+      color: rgba(242, 236, 220, 0.78) !important; }
     body.home-page .work-band {
       background: linear-gradient(90deg, rgba(10, 18, 30, 0.72), rgba(26, 40, 54, 0.55));
       color: #e8dfc4;
@@ -586,6 +594,112 @@
     }
       /* 原稿用紙・縦書き中は下の部分ナビが本文に重なって見えるため隠す */
     .reading.vertical + .part-nav { display: none !important; }
+
+    /* ============================================================
+       ハンバーガーメニュー（右上の三本線）
+       機能が増えてきたので、探す・感想・朗読・電話・マイページへの
+       入口を右上の三本線にまとめる。WebでもアプリUIでも同じ場所。
+       ============================================================ */
+    .header-actions { display: inline-flex; align-items: center; gap: 0.5rem; }
+    .header-actions #theme-toggle { margin-right: 0 !important; }
+    /* スマホ幅ではユーザー名・ログイン等はメニューの中へ移し、
+       ヘッダーはロゴ＋明るさ＋付箋＋三本線だけにして詰まらせない */
+    @media (max-width: 700px) {
+      .site-header .header-auth { display: none; }
+      .site-header .site-logo { font-size: 1.15rem !important; }
+    }
+    #menu-button {
+      display: inline-flex; flex-direction: column; justify-content: center;
+      align-items: center; gap: 5px; width: 2.6rem; height: 2.6rem;
+      padding: 0; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(201, 162, 39, 0.75);
+      background: rgba(201, 162, 39, 0.12);
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+      transition: background 0.15s ease;
+    }
+    #menu-button:hover, #menu-button:active { background: rgba(201, 162, 39, 0.30); }
+    #menu-button span {
+      display: block; width: 1.15rem; height: 2px; border-radius: 2px;
+      background: #f2ecdc;
+    }
+    /* 開いている間、背景を暗くする幕 */
+    #menu-overlay {
+      position: fixed; inset: 0; z-index: 1050;
+      background: rgba(3, 8, 16, 0.55);
+      opacity: 0; pointer-events: none; transition: opacity 0.28s ease;
+    }
+    #menu-overlay.open { opacity: 1; pointer-events: auto; }
+    /* 右からスライドしてくるドロワー。夜空の藍に金の縁取り */
+    #menu-drawer {
+      position: fixed; top: 0; right: 0; z-index: 1060;
+      width: min(320px, 86vw); height: 100vh; height: 100dvh;
+      background: linear-gradient(180deg, #16222e 0%, #1a2836 55%, #101c2c 100%);
+      border-left: 1px solid rgba(201, 162, 39, 0.55);
+      box-shadow: -12px 0 32px rgba(3, 8, 16, 0.5);
+      color: #f2ecdc; overflow-y: auto;
+      padding: calc(1.1rem + env(safe-area-inset-top)) 1.1rem
+               calc(1.4rem + env(safe-area-inset-bottom));
+      transform: translateX(105%); visibility: hidden;
+      transition: transform 0.3s ease, visibility 0s linear 0.3s;
+    }
+    #menu-drawer.open {
+      transform: translateX(0); visibility: visible;
+      transition: transform 0.3s ease;
+    }
+    .menu-drawer-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 0.4rem;
+    }
+    .menu-drawer-title { font-size: 1.05rem; letter-spacing: 0.42em; }
+    #menu-close {
+      width: 2.4rem; height: 2.4rem; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(201, 162, 39, 0.75);
+      background: rgba(201, 162, 39, 0.12); color: #f2ecdc;
+      font-size: 1.05rem; line-height: 1;
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    }
+    #menu-close:hover, #menu-close:active { background: rgba(201, 162, 39, 0.30); }
+    .menu-drawer-catch {
+      font-size: 0.8rem; color: rgba(242, 236, 220, 0.68);
+      margin-bottom: 1rem; padding-bottom: 0.9rem;
+      border-bottom: 1px solid rgba(201, 162, 39, 0.35);
+    }
+    .menu-list { list-style: none; margin: 0; padding: 0; }
+    .menu-list li { margin-bottom: 0.35rem; }
+    .menu-item {
+      display: flex; align-items: center; gap: 0.8rem;
+      padding: 0.75rem 0.85rem; border-radius: 0.8rem;
+      color: #f2ecdc; text-decoration: none;
+      border: 1px solid transparent;
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .menu-item:hover, .menu-item:active {
+      background: rgba(201, 162, 39, 0.14); color: #f7f1de;
+    }
+    /* いまいるページの項目は金で示す */
+    .menu-item.active {
+      background: rgba(201, 162, 39, 0.18);
+      border-color: rgba(201, 162, 39, 0.65); color: #f7f1de;
+    }
+    .menu-item.active .menu-item-name { color: #e3c86b; }
+    .menu-item-icon { font-size: 1.25rem; line-height: 1; }
+    .menu-item-name { display: block; font-size: 1rem; letter-spacing: 0.06em; }
+    .menu-item-desc {
+      display: block; font-size: 0.76rem;
+      color: rgba(242, 236, 220, 0.62); margin-top: 0.1rem;
+    }
+    .menu-auth {
+      margin-top: 1.1rem; padding-top: 1rem;
+      border-top: 1px solid rgba(201, 162, 39, 0.35);
+    }
+    .menu-user { font-size: 0.92rem; margin-bottom: 0.7rem; }
+    .menu-user .menu-user-name { color: #e3c86b; }
+    .menu-auth .btn { width: 100%; border-radius: 999px; margin-bottom: 0.5rem; }
+    body.menu-open { overflow: hidden; }
+    @media (prefers-reduced-motion: reduce) {
+      #menu-drawer, #menu-overlay { transition: none; }
+    }
   </style>
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -609,9 +723,72 @@
           <a href="{% url 'signup' %}" class="btn btn-outline-light btn-sm ms-2">新規登録</a>
         {% endif %}
         </span>
+        <button type="button" id="menu-button" aria-label="メニューを開く"
+                aria-expanded="false" aria-controls="menu-drawer">
+          <span></span><span></span><span></span>
+        </button>
       </span>
     </div>
   </header>
+
+  {# ハンバーガーメニュー：右上の三本線から開くドロワー（Web・アプリUI共通） #}
+  <div id="menu-overlay" aria-hidden="true"></div>
+  <nav id="menu-drawer" aria-label="メニュー" aria-hidden="true">
+    <div class="menu-drawer-head">
+      <span class="menu-drawer-title">ゆるり文庫</span>
+      <button type="button" id="menu-close" aria-label="メニューを閉じる">✕</button>
+    </div>
+    <p class="menu-drawer-catch">読むだけじゃない。語り合う文学。</p>
+    <ul class="menu-list">
+      <li>
+        <a href="{% url 'index' %}" class="menu-item{% if request.path == '/' or '/works/' in request.path and '/room/' not in request.path %} active{% endif %}">
+          <span class="menu-item-icon">🔍</span>
+          <span><span class="menu-item-name">作品を探す</span>
+          <span class="menu-item-desc">近代文学の名作10作品を読む</span></span>
+        </a>
+      </li>
+      <li>
+        <a href="{% url 'impressions' %}" class="menu-item{% if request.path|slice:':13' == '/impressions/' %} active{% endif %}">
+          <span class="menu-item-icon">💬</span>
+          <span><span class="menu-item-name">みんなの感想</span>
+          <span class="menu-item-desc">手書きの感想もここに集まる</span></span>
+        </a>
+      </li>
+      <li>
+        <a href="{% url 'readings' %}" class="menu-item{% if request.path|slice:':10' == '/readings/' %} active{% endif %}">
+          <span class="menu-item-icon">🎙</span>
+          <span><span class="menu-item-name">みんなの朗読</span>
+          <span class="menu-item-desc">利用者の朗読とランキング</span></span>
+        </a>
+      </li>
+      <li>
+        <a href="{% url 'rooms' %}" class="menu-item{% if request.path|slice:':7' == '/rooms/' or '/room/' in request.path %} active{% endif %}">
+          <span class="menu-item-icon">📞</span>
+          <span><span class="menu-item-name">電話・なりきり部屋</span>
+          <span class="menu-item-desc">声で語り合う、役になりきる</span></span>
+        </a>
+      </li>
+      <li>
+        <a href="{% url 'mypage' %}" class="menu-item{% if request.path|slice:':8' == '/mypage/' %} active{% endif %}">
+          <span class="menu-item-icon">👤</span>
+          <span><span class="menu-item-name">マイページ</span>
+          <span class="menu-item-desc">しおり・付箋・自分の投稿</span></span>
+        </a>
+      </li>
+    </ul>
+    <div class="menu-auth">
+      {% if user.is_authenticated %}
+        <p class="menu-user"><span class="menu-user-name">{{ user.username }}</span> さん</p>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-light">ログアウト</button>
+        </form>
+      {% else %}
+        <a href="{% url 'login' %}" class="btn btn-outline-light">ログイン</a>
+        <a href="{% url 'signup' %}" class="btn btn-outline-light">新規登録</a>
+      {% endif %}
+    </div>
+  </nav>
   <main class="container pb-5">
     {% block content %}{% endblock %}
   </main>
@@ -788,6 +965,45 @@
           if (titleBg) titleBg.removeAttribute('src');
         }, 580);
       });
+    })();
+  </script>
+  <script>
+    /* ハンバーガーメニュー：右上の三本線でドロワーを開閉する（Web・アプリUI共通） */
+    (function () {
+      var button = document.getElementById('menu-button');
+      var drawer = document.getElementById('menu-drawer');
+      var overlay = document.getElementById('menu-overlay');
+      var closeButton = document.getElementById('menu-close');
+      if (!button || !drawer || !overlay || !closeButton) return;
+
+      function setOpen(open) {
+        drawer.classList.toggle('open', open);
+        overlay.classList.toggle('open', open);
+        document.body.classList.toggle('menu-open', open);
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        button.setAttribute('aria-label', open ? 'メニューを閉じる' : 'メニューを開く');
+        drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+      }
+      function isOpen() { return drawer.classList.contains('open'); }
+
+      button.addEventListener('click', function () {
+        var open = !isOpen();
+        setOpen(open);
+        if (open) closeButton.focus();
+      });
+      closeButton.addEventListener('click', function () {
+        setOpen(false);
+        button.focus();
+      });
+      overlay.addEventListener('click', function () { setOpen(false); });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && isOpen()) {
+          setOpen(false);
+          button.focus();
+        }
+      });
+      /* 戻る操作で戻ってきたときに開いたままにならないようにする */
+      window.addEventListener('pageshow', function () { setOpen(false); });
     })();
   </script>
   <script>

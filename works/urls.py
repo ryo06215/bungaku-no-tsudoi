@@ -11,6 +11,7 @@ urlpatterns = [
     path('works/<slug:slug>/room/', views.room, name='room'),
     path('impressions/', views.impressions_index, name='impressions'),
     path('readings/', views.readings_index, name='readings'),
+    path('readings/post/', views.post_reading_from_index, name='post_reading_from_index'),
     path('works/<slug:slug>/readings/post/', views.post_reading, name='post_reading'),
     path('readings/<int:pk>/like/', views.toggle_reading_like, name='toggle_reading_like'),
     path('readings/<int:pk>/delete/', views.delete_reading, name='delete_reading'),

@@ -277,6 +277,7 @@ def detail(request, slug):
         'work': work,
         'readings': readings,
         'reading_opening': reading_opening,
+        'roudoku_form_action': reverse('post_reading', kwargs={'slug': slug}),
         'body': body,
         'body_ruby': body_ruby,
         'part_no': part_no,
@@ -812,7 +813,44 @@ def readings_index(request):
     ))
     for i, reading in enumerate(readings, start=1):
         reading.rank = i
+    # このページからも朗読を投稿できるよう、作品一覧と冒頭の目安を渡す。
+    works = load_works()
+    roudoku_openings = {}
+    for w in works:
+        try:
+            opening = '\n'.join(load_paragraphs_cached(w['file'])[:3])[:400]
+        except Exception:
+            opening = ''
+        roudoku_openings[w['slug']] = {'title': w['title'], 'opening': opening}
     return render(request, 'works/readings.html', {
         'readings': readings,
         'sort': sort,
+        'roudoku_works': works,
+        'roudoku_openings': roudoku_openings,
+        'roudoku_form_action': reverse('post_reading_from_index'),
+        'roudoku_form_heading': '🎙 朗読を追加する',
     })
+
+
+@login_required
+@require_POST
+def post_reading_from_index(request):
+    """朗読ページ（/readings/）から作品を選んで朗読を投稿する。
+    検証・保存は作品ページの post_reading と同じ ReadingForm を使う。"""
+    slug = request.POST.get('work_slug', '')
+    work = next((w for w in load_works() if w['slug'] == slug), None)
+    if work is None:
+        messages.error(request, '朗読する作品を選んでください。')
+        return HttpResponseRedirect(reverse('readings'))
+    form = ReadingForm(request.POST, request.FILES)
+    if form.is_valid():
+        form.instance.work_slug = slug
+        form.instance.author = request.user
+        form.save()
+        messages.success(request, '朗読を投稿しました。ありがとうございます！')
+        # 自分の朗読が先頭に見えるよう、新しい順で戻る。
+        return HttpResponseRedirect(reverse('readings') + '?sort=new')
+    for errors in form.errors.values():
+        for error in errors:
+            messages.error(request, error)
+    return HttpResponseRedirect(reverse('readings'))
