@@ -65,7 +65,11 @@
   <style>
     body { font-family: "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", serif; background: #faf7f0; overflow-x: hidden; }
     /* サイト全体の色はメインビジュアルの夜空（藍）と星の金にそろえる */
-    .site-header { background: #1a2836; border-bottom: 2px solid rgba(201, 162, 39, 0.55); }
+    /* ヘッダーはWebでもアプリでも上部固定。右上の三本線が
+       スクロールしても常に見えるようにする（ドロワー1060・
+       タブバー1040より下、本文より上） */
+    .site-header { background: #1a2836; border-bottom: 2px solid rgba(201, 162, 39, 0.55);
+      position: sticky; top: 0; z-index: 1030; }
     a { color: #2c4a6b; }
     .btn-outline-dark { color: #1a2836; border-color: #1a2836; }
     .btn-outline-dark:hover, .btn-outline-dark:active { background-color: #1a2836; border-color: #1a2836; color: #fff; }
@@ -498,12 +502,12 @@
         rgba(8, 14, 26, 0.16) 0%, rgba(8, 14, 26, 0.34) 42%,
         rgba(8, 14, 26, 0.58) 78%, rgba(8, 14, 26, 0.68) 100%);
     }
-    /* 背景レイヤーより前に出す（ヘッダー・本文・フッター） */
-    body.home-page .site-header,
+    /* 背景レイヤーより前に出す（本文・フッター） */
     body.home-page main,
     body.home-page footer { position: relative; z-index: 1; }
-    /* アプリ起動時のヘッダーは上部固定（sticky）のままにする */
-    html.app-mode body.home-page .site-header { position: sticky; }
+    /* トップでもヘッダーは上部固定。固定背景（z-index:0）と
+       本文（z-index:1）より前、ドロワーより後ろに置く */
+    body.home-page .site-header { position: sticky; top: 0; z-index: 1030; }
     /* ヒーローは固定背景をそのまま見せる（画像は背景レイヤー側にある） */
     body.home-page .hero { background: transparent; overflow: visible; }
     html.app-mode body.home-page .hero { border-radius: 0; }
