@@ -10,7 +10,7 @@
    - 静的ファイル（アイコン・画像・manifest）と Bootstrap のCSSは
      キャッシュ優先。
    キャッシュを更新したいときは CACHE のバージョンを上げる。 */
-var CACHE = 'yururi-v29';
+var CACHE = 'yururi-v31';
 /* 大きい画像（main-visual 約440KB・title-sky 約701KB）はプリキャッシュしない。
    バージョン更新のたびに約1.1MBを取り直すと、本文の読み込みと競合するため。
    どちらも表示されたときに下の静的ファイル処理で保存される（runtime cache）ので、

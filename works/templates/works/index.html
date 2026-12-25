@@ -33,7 +33,9 @@
 <div class="works-wrap">
 <style>
   /* 夜の書架：10作品を背表紙として本棚に並べる */
-  html.app-mode body.home-page .hero { height: 30vh; }
+  /* アプリ表示ではヒーローを出さず、「今夜の書架」をすぐ見せる（固定星空背景はそのまま） */
+  html.app-mode body.home-page .hero { display: none; }
+  html.app-mode body.home-page .bookshelf { padding-top: 1.1rem; }
   .bookshelf { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 0.4rem 0 0.2rem; }
   .bookshelf-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0.6rem 0.2rem 1rem; }
   .bookshelf-head h2 { font-size: 1.3rem; letter-spacing: 0.18em; color: #f7f1de; margin: 0; }
@@ -44,7 +46,7 @@
     background: linear-gradient(180deg, #7a5a34, #54401f); border-radius: 2px;
     box-shadow: 0 10px 18px rgba(0,0,0,.55); }
   .spine { display: flex; flex-direction: column; align-items: center; text-decoration: none;
-    height: calc(clamp(190px, 52vw, 300px) * var(--h, 100) / 100);
+    height: calc(clamp(205px, 56vw, 320px) * var(--h, 100) / 100);
     border-radius: 5px 5px 2px 2px; padding: 14px 2px 12px; position: relative;
     box-shadow: inset 3px 0 0 rgba(255,255,255,.14), inset -4px 0 8px rgba(0,0,0,.35), 0 4px 10px rgba(0,0,0,.4);
     transition: transform .25s ease, box-shadow .25s ease; -webkit-tap-highlight-color: transparent; }
@@ -54,13 +56,14 @@
   .spine.selected { transform: translateY(-10px);
     box-shadow: inset 3px 0 0 rgba(255,255,255,.18), inset -4px 0 8px rgba(0,0,0,.35),
       0 0 0 1.5px rgba(232,201,140,.9), 0 14px 24px rgba(0,0,0,.55); }
-  .spine-title { writing-mode: vertical-rl; color: #f6efdc; font-weight: 700;
-    font-size: clamp(.92rem, 4.4vw, 1.25rem); letter-spacing: .22em; margin-top: 14px;
+  .spine-title { writing-mode: vertical-rl; color: #f6efdc; font-weight: 700; flex: none;
+    font-size: clamp(.9rem, 4.2vw, 1.2rem); letter-spacing: .18em; margin-top: 12px;
     text-shadow: 0 1px 3px rgba(0,0,0,.5); white-space: nowrap; }
-  .spine-title.long { font-size: clamp(.8rem, 3.8vw, 1.05rem); letter-spacing: .16em; }
-  .spine-author { writing-mode: vertical-rl; color: #e8c98c; font-size: clamp(.62rem, 2.8vw, .78rem);
-    letter-spacing: .3em; margin-top: auto; white-space: nowrap; }
-  .spine-diamond { color: #d8b86e; font-size: .6rem; margin-top: auto; }
+  .spine-title.long { font-size: clamp(.78rem, 3.5vw, .98rem); letter-spacing: .1em; }
+  .spine-author { writing-mode: vertical-rl; color: #e8c98c; flex: none;
+    font-size: clamp(.58rem, 2.5vw, .72rem); letter-spacing: .18em;
+    margin-top: auto; padding-top: 8px; white-space: nowrap; }
+  .spine-author.long { font-size: clamp(.52rem, 2.2vw, .64rem); letter-spacing: .1em; }
   .book-detail { position: relative; z-index: 1; max-width: 720px; margin: 0.4rem auto 1.2rem; background: #f6efdc; color: #22263f;
     border-radius: 18px; padding: 1.15rem 1.25rem 1.25rem; box-shadow: 0 16px 34px rgba(0,0,0,.45); }
   .book-detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
@@ -87,7 +90,7 @@
        data-meta="約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分 ／ 感想{{ work.impression_count }}件{% if work.participant_count %} ／ 通話中{{ work.participant_count }}人{% endif %}"
        aria-label="『{{ work.title }}』{{ work.author }}">
       <span class="spine-title{% if work.title|length >= 6 %} long{% endif %}">{{ work.title }}</span>
-      {% if work.title|length <= 5 and work.slug != 'kumo-no-ito' %}<span class="spine-author">{{ work.author }}</span>{% else %}<span class="spine-diamond">◆</span>{% endif %}
+      <span class="spine-author{% if work.author|length >= 5 %} long{% endif %}">{{ work.author }}</span>
     </a>
     {% if forloop.counter == 5 %}</div><div class="shelf-row">{% endif %}
   {% endfor %}
