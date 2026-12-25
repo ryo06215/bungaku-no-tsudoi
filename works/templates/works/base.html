@@ -119,7 +119,10 @@
     .impression-mode-switch button {
       flex: 1; padding: 0.55rem 0.5rem; border-radius: 999px;
       border: 1px solid #c9a227; background: transparent; color: inherit;
-      font-size: 0.95rem; }
+      font-size: 0.95rem; cursor: pointer;
+      transition: transform 0.08s ease, background-color 0.12s ease, color 0.12s ease; }
+    .impression-mode-switch button:active { transform: scale(0.97); }
+    .impression-mode-switch button.selected { font-weight: bold; }
     .impression-mode-switch button.selected {
       background: #1a2836; color: #f2ecdc; border-color: #1a2836; }
     html.dark .impression-mode-switch button.selected {
@@ -140,6 +143,16 @@
     .roudoku-rank.rank-3 { background: #d9a066; border-color: #c0834a; color: #1a2836; }
     .roudoku-opening summary { cursor: pointer; color: #8a6d1a; }
     html.dark .roudoku-opening summary { color: #e3c86b; }
+    /* 朗読録音中に読むルビ付き本文（全文）。枠の中だけスクロールするので、
+       録音しながら読み続けられる。ルビは固定で付ける。 */
+    .roudoku-text-body {
+      max-height: 55vh; max-height: 55dvh; overflow-y: auto;
+      -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+      border: 1px solid rgba(201, 162, 39, 0.45); border-radius: 0.5rem;
+      padding: 0.9rem 1rem; font-size: 1.05rem; line-height: 2.1;
+      background: rgba(201, 162, 39, 0.05); }
+    .roudoku-text-body p { margin-bottom: 1em; }
+    html.dark .roudoku-text-body { background: rgba(16, 28, 44, 0.6); }
     .roudoku-rec-dot {
       display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%;
       background: #d33; margin-right: 0.35em; vertical-align: middle;
@@ -343,7 +356,15 @@
 
     /* ボタンは丸みのあるアプリ風に */
     html.app-mode .btn { border-radius: 999px; }
-    html.app-mode .btn-dark { background-color: #1a2836; border-color: #c9a227; }
+    html.app-mode .btn-dark { background-color: #1a2836; border-color: #c9a227; color: #f2ecdc; }
+    /* 暗い表示＋アプリ表示では、上の藍色背景に暗い表示側の黒文字が
+       残って読めなくなるため、生成り文字を明示する */
+    html.dark.app-mode .btn-dark {
+      background-color: #1a2836; border-color: #c9a227; color: #f2ecdc; }
+    html.dark.app-mode .btn-dark:hover, html.dark.app-mode .btn-dark:active,
+    html.dark.app-mode .btn-dark:focus {
+      background-color: #24384e; border-color: #c9a227; color: #f2ecdc; }
+    html.dark.app-mode .btn-dark:disabled { color: rgba(242, 236, 220, 0.6); }
     html.app-mode .card {
       border: none; border-radius: 1rem;
       box-shadow: 0 2px 14px rgba(26, 40, 54, 0.10);
@@ -396,7 +417,10 @@
     }
     #app-tabbar .tab-item.active { color: #c9a227; }
     /* 押した瞬間の反応：指が触れた時点で金色＋アイコンが少し大きくなる */
-    #app-tabbar .tab-item:active, #app-tabbar .tab-item.tab-pending { color: #c9a227; }
+    #app-tabbar .tab-item:active, #app-tabbar .tab-item.tab-pending {
+      color: #c9a227; transition: none;
+      background: rgba(201, 162, 39, 0.16);
+    }
     #app-tabbar .tab-item:active .tab-icon,
     #app-tabbar .tab-item.tab-pending .tab-icon { transform: scale(1.18); }
     /* 遷移中は他のタブを薄くして、二重タップできないことを見せる */
@@ -884,18 +908,37 @@
       var navigating = false;
       var prefetched = {};
 
+      /* 先読みは fetch で行い、Service Worker のキャッシュに入れる。
+         <link rel="prefetch"> は iPhone の Safari が対応しておらず
+         （無効化されている）、今までは先読みが一切効いていなかった。
+         fetch なら iPhone でも動き、SW がタブ先ページを保存してくれる。 */
+      var prefetchQueue = [];
+      var prefetching = false;
       function prefetch(url) {
         if (!url || url === location.pathname || prefetched[url]) return;
+        /* SW がいないと fetch しても次回遷移に使えないので何もしない */
+        if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
         prefetched[url] = true;
-        var link = document.createElement('link');
-        link.rel = 'prefetch';
-        link.href = url;
-        link.as = 'document';
-        document.head.appendChild(link);
+        prefetchQueue.push(url);
+        runPrefetchQueue();
+      }
+      function runPrefetchQueue() {
+        if (prefetching) return;
+        var url = prefetchQueue.shift();
+        if (!url) return;
+        prefetching = true;
+        /* 1ページずつ順番に取る（無料サーバーに一度に負荷をかけない） */
+        fetch(url, {
+          credentials: 'same-origin',
+          headers: { 'X-Yururi-Prefetch': '1' }
+        }).catch(function () {}).then(function () {
+          prefetching = false;
+          setTimeout(runPrefetchQueue, 200);
+        });
       }
       /* 画面が落ち着いた頃に、他のタブのページをそっと先読みしておく。
-         本文はネットワーク優先のまま（古い内容は出さない）で、
-         先読み分が使えれば遷移が速くなる。 */
+         先読み分は SW キャッシュに入り、タブを押したとき
+         サーバー応答が遅ければそちらを即表示する。 */
       function prefetchTabs() {
         /* 作品本文ページでは本文の描画を優先し、先読みしない */
         if (document.body.classList.contains('work-page')) return;
@@ -919,11 +962,47 @@
         });
       }
 
+      /* 指が触れた瞬間に反応を見せる（click は指を離してから発火するので、
+         それまで何も変わらないと「反応が悪い」と感じる）。
+         遷移そのものは今まで通り click 後の通常遷移に任せる。 */
+      function pressFeedback(tab) {
+        if (navigating) return;
+        tabs.forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active', 'tab-pending');
+        if (tabbar) tabbar.classList.add('navigating');
+        startProgress();
+      }
+      function clearPressFeedback() {
+        if (navigating) return;
+        if (tabbar) tabbar.classList.remove('navigating');
+        tabs.forEach(function (t) { t.classList.remove('tab-pending'); });
+        if (progress) {
+          progress.classList.remove('loading');
+          progress.style.transition = 'none';
+          progress.style.transform = 'scaleX(0)';
+        }
+        /* 現在地の金色を戻す */
+        tabs.forEach(function (t) {
+          var p = t.getAttribute('data-tab-path');
+          var prefix = t.getAttribute('data-tab-prefix');
+          if (p === location.pathname ||
+              (inRoom && p === '/rooms/') ||
+              (!inRoom && prefix && location.pathname.indexOf(prefix) === 0)) {
+            t.classList.add('active');
+          }
+        });
+      }
+
       tabs.forEach(function (tab) {
         var url = tab.getAttribute('data-tab-path');
-        /* 指が触れた時点で先読みを始める（クリックより少し早い） */
-        tab.addEventListener('pointerdown', function () { prefetch(url); }, { passive: true });
-        tab.addEventListener('touchstart', function () { prefetch(url); }, { passive: true });
+        /* 指が触れた時点で反応＋先読み（クリックより早い） */
+        tab.addEventListener('pointerdown', function () {
+          if (url !== location.pathname) pressFeedback(tab);
+          prefetch(url);
+        }, { passive: true });
+        /* 指をずらして離した等で遷移しなかったら反応表示を戻す */
+        tab.addEventListener('pointercancel', clearPressFeedback, { passive: true });
+        tab.addEventListener('pointerleave', clearPressFeedback, { passive: true });
         tab.addEventListener('click', function (event) {
           if (navigating) { event.preventDefault(); return; } /* 二重タップ防止 */
           if (url === location.pathname) {

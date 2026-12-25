@@ -17,16 +17,21 @@
     </select>
   </div>
   {% endif %}
-  {% if reading_opening or roudoku_works %}
-  <details class="roudoku-opening mb-2">
-    <summary>📖 読む範囲の目安（本文の冒頭）</summary>
-    <p class="small mt-2 mb-0" id="roudoku-opening-text">{{ reading_opening|linebreaksbr }}</p>
+  {% if roudoku_text_slug or roudoku_works %}
+  <details class="roudoku-opening mb-2" id="roudoku-text-details">
+    <summary>📖 本文を読む（ルビ付き・全文）</summary>
+    <p class="text-muted small mt-2 mb-1">録音中も、この枠の中をスクロールして読み続けられます。</p>
+    <div id="roudoku-text-body" class="roudoku-text-body" tabindex="0"
+         data-slug="{{ roudoku_text_slug }}" aria-label="ルビ付き本文">
+      <p class="text-muted small mb-0" id="roudoku-text-status">開くと本文を読み込みます。</p>
+    </div>
   </details>
   {% endif %}
   <div class="impression-mode-switch" role="group" aria-label="朗読の投稿方法">
-    <button type="button" id="roudoku-record-btn-mode" class="selected">🎙 その場で録音</button>
-    <button type="button" id="roudoku-upload-btn-mode">📁 ファイルを選ぶ</button>
+    <button type="button" id="roudoku-record-btn-mode" class="selected" aria-pressed="true">🎙 その場で録音</button>
+    <button type="button" id="roudoku-upload-btn-mode" aria-pressed="false">📁 ファイルを選ぶ</button>
   </div>
+  <p id="roudoku-mode-status" class="small text-muted mb-1" aria-live="polite"></p>
   <div id="roudoku-record-panel">
     <div class="d-flex flex-wrap align-items-center gap-2">
       <button type="button" id="roudoku-record-start" class="btn btn-dark btn-sm">● 録音を始める</button>
@@ -79,14 +84,23 @@
   var recorder = null, stream = null, chunks = [], timer = null, startedAt = 0;
   var previewUrl = null;
 
-  function setMode(mode) {
+  function setMode(mode, announce) {
     recordModeBtn.classList.toggle('selected', mode === 'record');
     uploadModeBtn.classList.toggle('selected', mode === 'upload');
+    recordModeBtn.setAttribute('aria-pressed', mode === 'record' ? 'true' : 'false');
+    uploadModeBtn.setAttribute('aria-pressed', mode === 'upload' ? 'true' : 'false');
     recordPanel.classList.toggle('d-none', mode !== 'record');
     uploadPanel.classList.toggle('d-none', mode !== 'upload');
+    /* 既に選ばれている方を押しても「反応した」ことが分かるよう案内を出す */
+    var modeStatus = document.getElementById('roudoku-mode-status');
+    if (announce && modeStatus) {
+      modeStatus.textContent = mode === 'record'
+        ? 'その場で録音モードです。下の「● 録音を始める」を押してください。'
+        : 'ファイルを選ぶモードです。下から音声ファイルを選んでください。';
+    }
   }
-  recordModeBtn.addEventListener('click', function () { setMode('record'); });
-  uploadModeBtn.addEventListener('click', function () { setMode('upload'); });
+  recordModeBtn.addEventListener('click', function () { setMode('record', true); });
+  uploadModeBtn.addEventListener('click', function () { setMode('upload', true); });
 
   function fmt(sec) {
     var m = Math.floor(sec / 60), s = sec % 60;
@@ -113,7 +127,7 @@
     if (!window.MediaRecorder) return '';
     var candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
     for (var i = 0; i < candidates.length; i++) {
-      if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+      try { if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i]; } catch (e) {}
     }
     return '';
   }
@@ -123,16 +137,64 @@
     return 'webm';
   }
 
+  var isStandalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  function micErrorMessage(err) {
+    var name = err && err.name ? err.name : '';
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      return 'マイクが許可されませんでした。ブラウザの設定でこのサイトのマイクを「許可」にして、もう一度お試しください。' +
+        (isStandalone ? 'アプリ版で許可の表示が出ない場合は、Safariでサイトを開いて録音してください。' : '');
+    }
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+      return 'マイクが見つかりませんでした。端末のマイクを確認するか、「ファイルを選ぶ」から投稿してください。';
+    }
+    if (name === 'NotReadableError' || name === 'AbortError') {
+      return 'マイクを使えませんでした。他のアプリがマイクを使っていないか確認して、もう一度お試しください。';
+    }
+    return 'マイクを使えませんでした。' +
+      (isStandalone ? 'アプリ版では録音できない場合があります。Safariでサイトを開いて録音するか、' : 'ブラウザの設定でマイクを許可するか、') +
+      '「ファイルを選ぶ」から投稿してください。';
+  }
+
   startBtn.addEventListener('click', function () {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-      status.textContent = 'このブラウザは録音に対応していません。「ファイルを選ぶ」から投稿してください。';
+    if (!window.isSecureContext || !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      status.textContent = 'この環境ではその場で録音できません。' +
+        (isStandalone ? 'Safariでサイトを開いて録音するか、' : '') +
+        '「ファイルを選ぶ」から投稿してください。';
       return;
     }
+    /* 押した瞬間に反応を出す。iPhoneのアプリ版ではマイク許可の表示が
+       出ずに待ち続けることがあるので、時間切れでも案内を出す。 */
+    startBtn.disabled = true;
+    status.textContent = 'マイクの許可を確認しています…「許可」を押してください。';
+    var settled = false;
+    var micTimer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      startBtn.disabled = false;
+      status.textContent = 'マイクの許可が確認できませんでした。' +
+        (isStandalone
+          ? 'アプリ版では録音できない場合があります。Safariでサイトを開いて録音するか、「ファイルを選ぶ」から投稿してください。'
+          : 'ブラウザの設定でマイクを許可してから、もう一度お試しください。');
+    }, 10000);
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      if (settled) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      settled = true;
+      clearTimeout(micTimer);
+      startBtn.disabled = false;
       stream = s;
       chunks = [];
       var mime = pickMimeType();
-      recorder = mime ? new MediaRecorder(s, { mimeType: mime }) : new MediaRecorder(s);
+      try {
+        recorder = mime ? new MediaRecorder(s, { mimeType: mime }) : new MediaRecorder(s);
+      } catch (err) {
+        s.getTracks().forEach(function (t) { t.stop(); });
+        status.textContent = 'この環境では録音を始められませんでした。' +
+          (isStandalone ? 'Safariでサイトを開いて録音するか、' : '') +
+          '「ファイルを選ぶ」から投稿してください。';
+        return;
+      }
       recorder.addEventListener('dataavailable', function (e) {
         if (e.data && e.data.size) chunks.push(e.data);
       });
@@ -160,7 +222,16 @@
         status.textContent = '録音できました（' + fmt(seconds) + '）。聞き直してから投稿してください。';
         showPreview(file, seconds);
       });
-      recorder.start();
+      recorder.addEventListener('error', function () {
+        status.textContent = '録音中に問題が起きました。もう一度お試しください。';
+      });
+      try {
+        recorder.start();
+      } catch (err) {
+        if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+        status.textContent = '録音を始められませんでした。もう一度お試しください。';
+        return;
+      }
       startedAt = Date.now();
       startBtn.classList.add('d-none');
       stopBtn.classList.remove('d-none');
@@ -170,8 +241,12 @@
         status.innerHTML = '<span class="roudoku-rec-dot" aria-hidden="true"></span>録音中… ' + fmt(sec);
         if (sec >= MAX_SECONDS && recorder.state === 'recording') recorder.stop();
       }, 500);
-    }).catch(function () {
-      status.textContent = 'マイクを使えませんでした。ブラウザの設定でマイクを許可するか、「ファイルを選ぶ」から投稿してください。';
+    }).catch(function (err) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(micTimer);
+      startBtn.disabled = false;
+      status.textContent = micErrorMessage(err);
     });
   });
   stopBtn.addEventListener('click', function () {
@@ -213,18 +288,94 @@
       formStatus.textContent = '先に録音するか、音声ファイルを選んでください。';
     }
   });
+  /* ルビ付き本文（全文）。開いたときに最初の部分を読み込み、
+     スクロールが下に近づくたびに次の部分を足す。長編でも
+     最初から全文を置かないのでページが重くならない。
+     録音とは独立しているので、録音中もスクロールして読める。 */
+  var textDetails = document.getElementById('roudoku-text-details');
+  var textBody = document.getElementById('roudoku-text-body');
+  var textState = { slug: '', part: 0, partCount: 0, loading: false, token: 0 };
+  function loadTextPart() {
+    if (!textBody || textState.loading) return;
+    if (textState.partCount && textState.part >= textState.partCount) return;
+    var slug = textState.slug || textBody.getAttribute('data-slug') || '';
+    if (!slug) return;
+    textState.slug = slug;
+    var token = textState.token;
+    var nextPart = textState.part + 1;
+    textState.loading = true;
+    var statusEl = document.getElementById('roudoku-text-status');
+    if (statusEl) statusEl.textContent = '本文を読み込んでいます…';
+    fetch('/works/' + encodeURIComponent(slug) + '/roudoku-text/?part=' + nextPart,
+          { credentials: 'same-origin' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('http ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (token !== textState.token) return;
+        textState.loading = false;
+        textState.part = data.part;
+        textState.partCount = data.part_count;
+        var old = document.getElementById('roudoku-text-status');
+        if (old) old.remove();
+        var holder = document.createElement('div');
+        holder.innerHTML = data.html;
+        while (holder.firstChild) textBody.appendChild(holder.firstChild);
+        if (textState.part < textState.partCount) {
+          var more = document.createElement('p');
+          more.className = 'text-muted small';
+          more.id = 'roudoku-text-status';
+          more.textContent = '下にスクロールすると続きを読み込みます。';
+          textBody.appendChild(more);
+        }
+      })
+      .catch(function () {
+        if (token !== textState.token) return;
+        textState.loading = false;
+        var el = document.getElementById('roudoku-text-status');
+        if (!el) {
+          el = document.createElement('p');
+          el.className = 'text-muted small';
+          el.id = 'roudoku-text-status';
+          textBody.appendChild(el);
+        }
+        el.textContent = '本文を読み込めませんでした。通信を確認して、開き直してください。';
+      });
+  }
+  function resetText(slug) {
+    textState = { slug: slug || '', part: 0, partCount: 0, loading: false,
+                  token: textState.token + 1 };
+    if (textBody) {
+      textBody.innerHTML = '<p class="text-muted small mb-0" id="roudoku-text-status">開くと本文を読み込みます。</p>';
+      textBody.scrollTop = 0;
+      if (slug) textBody.setAttribute('data-slug', slug);
+    }
+    if (textDetails && textDetails.open) loadTextPart();
+  }
+  if (textDetails && textBody) {
+    textDetails.addEventListener('toggle', function () {
+      if (textDetails.open && textState.part === 0) loadTextPart();
+    });
+    textBody.addEventListener('scroll', function () {
+      if (textBody.scrollTop + textBody.clientHeight >= textBody.scrollHeight - 600) {
+        loadTextPart();
+      }
+    }, { passive: true });
+  }
+
   var workSelect = document.getElementById('roudoku-work-select');
   var openingsEl = document.getElementById('roudoku-openings');
   if (workSelect && openingsEl) {
     var openings = {};
     try { openings = JSON.parse(openingsEl.textContent); } catch (e) {}
-    var openingText = document.getElementById('roudoku-opening-text');
     var titleInput = document.getElementById('roudoku-title');
     var updateWork = function () {
       var info = openings[workSelect.value];
-      if (!info) return;
-      if (openingText) openingText.textContent = info.opening || '';
-      if (titleInput) titleInput.placeholder = '例：' + info.title + ' 冒頭（100字まで）';
+      if (info && titleInput) {
+        titleInput.placeholder = '例：' + info.title + ' 冒頭（100字まで）';
+      }
+      resetText(workSelect.value);
     };
     workSelect.addEventListener('change', updateWork);
     updateWork();

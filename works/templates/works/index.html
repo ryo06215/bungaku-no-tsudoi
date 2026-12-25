@@ -31,32 +31,108 @@
 </div>
 
 <div class="works-wrap">
-{# アプリ起動時だけの見出し（発表UIモックの「作品を探す」画面）。ブラウザでは出ない #}
-<div class="app-only">
-  <h2 class="app-section-title">作品を探す</h2>
-  <p class="app-section-sub">名作10作品から、気分や一文で読みたい本を見つけよう。</p>
-</div>
-<div class="card mb-3 roudoku-banner">
+<style>
+  /* 夜の書架：10作品を背表紙として本棚に並べる */
+  html.app-mode body.home-page .hero { height: 30vh; }
+  .bookshelf { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 0.4rem 0 0.2rem; }
+  .bookshelf-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0.6rem 0.2rem 1rem; }
+  .bookshelf-head h2 { font-size: 1.3rem; letter-spacing: 0.18em; color: #f7f1de; margin: 0; }
+  .bookshelf-head span { color: rgba(242,236,220,.65); font-size: .82rem; letter-spacing: .1em; }
+  .shelf-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(6px, 2.2vw, 18px);
+    align-items: end; padding: 0 clamp(2px, 1.5vw, 14px); margin-bottom: 1.6rem; position: relative; }
+  .shelf-row::after { content: ""; position: absolute; left: -6px; right: -6px; bottom: -9px; height: 9px;
+    background: linear-gradient(180deg, #7a5a34, #54401f); border-radius: 2px;
+    box-shadow: 0 10px 18px rgba(0,0,0,.55); }
+  .spine { display: flex; flex-direction: column; align-items: center; text-decoration: none;
+    height: calc(clamp(190px, 52vw, 300px) * var(--h, 100) / 100);
+    border-radius: 5px 5px 2px 2px; padding: 14px 2px 12px; position: relative;
+    box-shadow: inset 3px 0 0 rgba(255,255,255,.14), inset -4px 0 8px rgba(0,0,0,.35), 0 4px 10px rgba(0,0,0,.4);
+    transition: transform .25s ease, box-shadow .25s ease; -webkit-tap-highlight-color: transparent; }
+  .spine::before, .spine::after { content: ""; width: 72%; height: 1px; background: rgba(216,184,110,.85); flex: none; }
+  .spine::after { margin-top: 10px; }
+  .spine:hover, .spine:focus-visible { transform: translateY(-6px); }
+  .spine.selected { transform: translateY(-10px);
+    box-shadow: inset 3px 0 0 rgba(255,255,255,.18), inset -4px 0 8px rgba(0,0,0,.35),
+      0 0 0 1.5px rgba(232,201,140,.9), 0 14px 24px rgba(0,0,0,.55); }
+  .spine-title { writing-mode: vertical-rl; color: #f6efdc; font-weight: 700;
+    font-size: clamp(.92rem, 4.4vw, 1.25rem); letter-spacing: .22em; margin-top: 14px;
+    text-shadow: 0 1px 3px rgba(0,0,0,.5); white-space: nowrap; }
+  .spine-title.long { font-size: clamp(.8rem, 3.8vw, 1.05rem); letter-spacing: .16em; }
+  .spine-author { writing-mode: vertical-rl; color: #e8c98c; font-size: clamp(.62rem, 2.8vw, .78rem);
+    letter-spacing: .3em; margin-top: auto; white-space: nowrap; }
+  .spine-diamond { color: #d8b86e; font-size: .6rem; margin-top: auto; }
+  .book-detail { position: relative; z-index: 1; max-width: 720px; margin: 0.4rem auto 1.2rem; background: #f6efdc; color: #22263f;
+    border-radius: 18px; padding: 1.15rem 1.25rem 1.25rem; box-shadow: 0 16px 34px rgba(0,0,0,.45); }
+  .book-detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+  .book-detail h3 { font-size: 1.55rem; letter-spacing: .08em; margin: 0; color: #22263f; }
+  .book-detail .bd-author { color: #78603a; margin: .15rem 0 0; letter-spacing: .12em; }
+  .book-detail .bd-opening { font-size: 1.05rem; margin: .8rem 0 0; color: #34364c; }
+  .book-detail .bd-summary { margin: .55rem 0 0; color: #4a4c60; font-size: .92rem; }
+  .book-detail .bd-meta { margin: .7rem 0 0; color: #8a7a55; font-size: .8rem; letter-spacing: .06em; }
+  .bd-read { flex: none; background: #101834; color: #f6efdc !important; text-decoration: none;
+    padding: .55rem 1.7rem; border-radius: 999px; letter-spacing: .3em; font-weight: 700;
+    box-shadow: 0 6px 14px rgba(16,24,52,.35); }
+  .bd-read:active { transform: scale(.97); }
+  @media (prefers-reduced-motion: reduce) { .spine { transition: none; } }
+</style>
+
+<section class="bookshelf" aria-label="今夜の書架">
+  <div class="bookshelf-head"><h2>今夜の書架</h2><span>全{{ works|length }}作品</span></div>
+  <div class="shelf-row">
+  {% for work in works %}
+    <a class="spine{% if work.slug == 'rashomon' %} selected{% endif %}" href="{% url 'detail' work.slug %}"
+       style="background: linear-gradient(180deg, {{ work.spine_color }}, {{ work.spine_color }}); --h: {{ work.spine_height }};"
+       data-slug="{{ work.slug }}" data-title="{{ work.title }}" data-author="{{ work.author }}"
+       data-opening="{{ work.opening }}" data-summary="{{ work.summary }}"
+       data-meta="約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分 ／ 感想{{ work.impression_count }}件{% if work.participant_count %} ／ 通話中{{ work.participant_count }}人{% endif %}"
+       aria-label="『{{ work.title }}』{{ work.author }}">
+      <span class="spine-title{% if work.title|length >= 6 %} long{% endif %}">{{ work.title }}</span>
+      {% if work.title|length <= 5 and work.slug != 'kumo-no-ito' %}<span class="spine-author">{{ work.author }}</span>{% else %}<span class="spine-diamond">◆</span>{% endif %}
+    </a>
+    {% if forloop.counter == 5 %}</div><div class="shelf-row">{% endif %}
+  {% endfor %}
+  </div>
+</section>
+
+{% for work in works %}{% if work.slug == 'rashomon' %}
+<article class="book-detail" id="book-detail" aria-live="polite">
+  <div class="book-detail-top">
+    <div><h3 id="bd-title">{{ work.title }}</h3><p class="bd-author" id="bd-author">{{ work.author }}</p></div>
+    <a class="bd-read" id="bd-read" href="{% url 'detail' work.slug %}">読む</a>
+  </div>
+  <p class="bd-opening" id="bd-opening">「{{ work.opening }}」</p>
+  <p class="bd-summary" id="bd-summary">{{ work.summary }}</p>
+  <p class="bd-meta" id="bd-meta">約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分 ／ 感想{{ work.impression_count }}件{% if work.participant_count %} ／ 通話中{{ work.participant_count }}人{% endif %}</p>
+</article>
+{% endif %}{% endfor %}
+
+<div class="card mb-3 roudoku-banner" style="max-width:720px;margin-left:auto;margin-right:auto;">
   <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
     <span>🎙 <strong>みんなの朗読</strong> <span class="text-muted small">利用者の音読を、いいね・再生回数のランキングで聴けます。</span></span>
     <a href="{% url 'readings' %}" class="btn btn-outline-dark btn-sm">ランキングを見る</a>
   </div>
 </div>
-<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mt-1">
-  {% for work in works %}
-  <div class="col">
-    <div class="card h-100 work-card">
-      <div class="work-band">{{ work.opening }}</div>
-      <div class="card-body d-flex flex-column">
-        <h2 class="card-title h5">『{{ work.title_ruby|safe }}』</h2>
-        <p class="card-subtitle text-muted mb-2">{{ work.author }}</p>
-        <p class="card-text">{{ work.summary }}</p>
-        <p class="card-text text-muted small mt-auto">約{{ work.chars }}字 ／ 読了目安 約{{ work.minutes }}分</p>
-        <div><a href="{% url 'detail' work.slug %}" class="btn btn-outline-dark btn-sm">読む</a></div>
-      </div>
-    </div>
-  </div>
-  {% endfor %}
 </div>
-</div>
+<script>
+(function () {
+  var spines = document.querySelectorAll('.spine');
+  var detail = document.getElementById('book-detail');
+  if (!spines.length || !detail) return;
+  spines.forEach(function (spine) {
+    spine.addEventListener('click', function (e) {
+      // 背表紙タップでは下の詳細カードを切り替える（読むは詳細カードから）。
+      // JSが無い環境では背表紙自体が作品ページへのリンクになる。
+      e.preventDefault();
+      spines.forEach(function (s) { s.classList.remove('selected'); });
+      spine.classList.add('selected');
+      document.getElementById('bd-title').textContent = spine.dataset.title;
+      document.getElementById('bd-author').textContent = spine.dataset.author;
+      document.getElementById('bd-opening').textContent = '「' + spine.dataset.opening + '」';
+      document.getElementById('bd-summary').textContent = spine.dataset.summary;
+      document.getElementById('bd-meta').textContent = spine.dataset.meta;
+      document.getElementById('bd-read').href = spine.href;
+    });
+  });
+})();
+</script>
 {% endblock %}

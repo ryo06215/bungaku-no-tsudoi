@@ -196,10 +196,44 @@ def get_work_or_404(slug):
     return work
 
 
+# 「夜の書架」の背表紙の並びと色（作品ごとに固定）。色はモックA案の配色。
+BOOKSHELF = [
+    ('kokoro', '#263460'), ('rashomon', '#5c2c34'),
+    ('ginga-tetsudo-no-yoru', '#1e464e'), ('hashire-melos', '#463668'),
+    ('ningen-shikkaku', '#34343a'), ('wagahai', '#604824'),
+    ('botchan', '#2c4e36'), ('kumo-no-ito', '#3a2c54'),
+    ('sangetsuki', '#543a28'), ('ame-nimo-makezu', '#243e5c'),
+]
+
+
 def index(request):
-    """作品一覧ページ。"""
+    """作品一覧ページ（夜の書架）。"""
     works = load_works()
-    return render(request, 'works/index.html', {'works': works})
+    by_slug = {w['slug']: w for w in works}
+    impression_counts = {
+        row['work_slug']: row['n']
+        for row in Impression.objects.values('work_slug').annotate(n=Count('id'))
+    }
+    cutoff = timezone.now() - ROOM_PRESENCE_TTL
+    participant_counts = {
+        row['work_slug']: row['n']
+        for row in RoomPresence.objects.filter(joined_at__gte=cutoff)
+        .values('work_slug').annotate(n=Count('id'))
+    }
+    shelf = []
+    for i, (slug, color) in enumerate(BOOKSHELF):
+        work = by_slug.get(slug)
+        if work is None:
+            continue
+        work['spine_color'] = color
+        # 背表紙の高さを少しずつ変えて、本棚らしくする
+        work['spine_height'] = 100 - (i * 37) % 13
+        work['impression_count'] = impression_counts.get(slug, 0)
+        work['participant_count'] = participant_counts.get(slug, 0)
+        shelf.append(work)
+    # 書架に載っていない作品があっても落とさない
+    shelf += [w for w in works if w not in shelf]
+    return render(request, 'works/index.html', {'works': shelf})
 
 
 def detail(request, slug):
@@ -277,6 +311,7 @@ def detail(request, slug):
         'work': work,
         'readings': readings,
         'reading_opening': reading_opening,
+        'roudoku_text_slug': slug,
         'roudoku_form_action': reverse('post_reading', kwargs={'slug': slug}),
         'body': body,
         'body_ruby': body_ruby,
@@ -455,13 +490,42 @@ def attach_work_titles(items):
 
 def impressions_index(request):
     """全作品の感想一覧ページ（アプリのタブバー「感想」から開く）。
-    新しい順に並べ、作品ページへのリンクを付ける。ログイン不要。"""
+    新しい順に並べ、作品ページへのリンクを付ける。ログイン不要。
+    ログイン中は、このページから作品を選んで感想も書ける。"""
     impressions = attach_work_titles(
         list(Impression.objects.select_related('author')[:100])
     )
     return render(request, 'works/impressions.html', {
         'impressions': impressions,
+        'form': ImpressionForm(),
+        'impression_works': load_works(),
+        'impression_form_action': reverse('post_impression_from_index'),
     })
+
+
+@login_required
+@require_POST
+def post_impression_from_index(request):
+    """みんなの感想ページ（/impressions/）から作品を選んで感想を投稿する。
+    検証・保存は作品ページと同じ ImpressionForm を使う
+    （文字／手書き／良かった一文。付箋から選ぶは作品ページのみ）。"""
+    slug = request.POST.get('work_slug', '')
+    work = next((w for w in load_works() if w['slug'] == slug), None)
+    if work is None:
+        messages.error(request, '感想を書く作品を選んでください。')
+        return redirect('impressions')
+    form = ImpressionForm(request.POST)
+    if form.is_valid():
+        form.instance.work_slug = slug
+        form.instance.author = request.user
+        form.save()
+        messages.success(request, '感想を投稿しました。ありがとうございます！')
+    else:
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+    # 一覧は新しい順なので、自分の感想が先頭に見える。
+    return redirect('impressions')
 
 
 def open_narikiri_rooms():
@@ -796,6 +860,37 @@ def count_reading_play(request, pk):
     return JsonResponse({'play_count': reading.play_count})
 
 
+
+def roudoku_text(request, slug):
+    """朗読録音中に読むための、ルビ付き本文（全文）を部分ごとに返す。
+
+    長編（吾輩は猫である等）の全文を最初からページに入れると重いので、
+    作品ページと同じ split_ruby_parts の分割を使い、開いたとき・
+    スクロールが下に近づいたときにブラウザが順に読み込む。
+    ルビは data/texts_ruby/ の全漢字ルビをそのまま使う（ルビ付き固定）。
+    本文は作品ページで公開されているものと同じなのでログイン不要。
+    """
+    work = get_work_or_404(slug)
+    parts = split_ruby_parts_cached(work['file'])
+    if not parts or not parts[0][0]:
+        # ルビHTMLが無い作品はプレーン本文を段落にして返す（保険）。
+        from django.utils.html import escape
+        body = load_text_body_cached(work['file']) or ''
+        html = ''.join(f'<p>{escape(line)}</p>' for line in load_paragraphs_cached(work['file']))
+        parts = [(html, 0)]
+    try:
+        part_no = int(request.GET.get('part', '1'))
+    except ValueError:
+        part_no = 1
+    part_no = min(max(part_no, 1), len(parts))
+    return JsonResponse({
+        'title': work['title'],
+        'html': parts[part_no - 1][0],
+        'part': part_no,
+        'part_count': len(parts),
+    })
+
+
 def readings_index(request):
     """全作品横断の朗読ランキングページ（/readings/）。
     既定はいいね数順。?sort=plays で再生回数順、?sort=new で新しい順。"""
@@ -829,6 +924,7 @@ def readings_index(request):
         'roudoku_openings': roudoku_openings,
         'roudoku_form_action': reverse('post_reading_from_index'),
         'roudoku_form_heading': '🎙 朗読を追加する',
+        'roudoku_text_slug': works[0]['slug'] if works else '',
     })
 
 
